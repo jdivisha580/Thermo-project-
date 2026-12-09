@@ -1,0 +1,2802 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Thermodynamic Property Solver (Ch. 3 SVNA)</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- Three.js for 3D PVT Surface -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <!-- FontAwesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        brand: {
+                            50: '#f0fdf4',
+                            100: '#dcfce7',
+                            400: '#4ade80',
+                            500: '#22c55e',
+                            600: '#16a34a',
+                            700: '#15803d',
+                            900: '#14532d'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Fira+Code:wght@400;500&display=swap');
+        body {
+            font-family: 'Inter', sans-serif;
+            background: linear-gradient(135deg, #fce7f3 0%, #f5d0fe 38%, #e9d5ff 72%, #ddd6fe 100%);
+            background-attachment: fixed;
+            color: #1e1b4b;
+        }
+        .mono-font { font-family: 'Fira Code', monospace; }
+        .tab-content { display: none; }
+        .tab-content.active { display: block; }
+        /* Light Pink-Purple Glass Theme Overrides for Cards, Panels & Text Contrast */
+        .bg-slate-900 {
+            background: linear-gradient(145deg, rgba(255, 255, 255, 0.78), rgba(250, 232, 255, 0.72)) !important;
+            backdrop-filter: blur(12px);
+        }
+        .bg-slate-950 {
+            background-color: rgba(253, 242, 248, 0.75) !important;
+        }
+        .bg-slate-800 {
+            background-color: rgba(245, 208, 254, 0.65) !important;
+        }
+        .border-slate-800, .border-slate-700 {
+            border-color: rgba(192, 132, 252, 0.35) !important;
+        }
+        .from-slate-900.to-slate-950 {
+            background: linear-gradient(135deg, rgba(255, 255, 255, 0.82), rgba(243, 232, 255, 0.78)) !important;
+        }
+        .text-white, .text-slate-100, .text-slate-200 {
+            color: #1e1b4b !important;
+        }
+        .text-slate-300 {
+            color: #3b0764 !important;
+        }
+        .text-slate-400, .text-slate-500 {
+            color: #6b21a8 !important;
+        }
+    </style>
+</head>
+<body class="text-indigo-950 min-h-screen flex flex-col">
+
+    <!-- Header -->
+    <header class="bg-gradient-to-r from-pink-200/85 via-fuchsia-200/85 to-purple-200/85 backdrop-blur-md border-b border-purple-300/60 sticky top-0 z-50 shadow-sm">
+        <div class="max-w-7xl mx-auto px-4 py-3.5 flex flex-col md:flex-row justify-between items-center gap-3">
+            <div class="flex items-center space-x-3">
+                <div class="bg-gradient-to-br from-pink-500 to-purple-600 text-white p-2.5 rounded-xl shadow-md flex items-center justify-center">
+                    <i class="fa-solid fa-atom text-xl"></i>
+                </div>
+                <div>
+                    <h1 class="text-lg sm:text-xl font-bold tracking-tight text-indigo-950 flex items-center gap-2">
+                        Thermodynamic Property Solver <span class="text-xs bg-pink-500/15 text-pink-800 px-2 py-0.5 rounded-full border border-pink-400/40">Ch. 3 SVNA</span>
+                    </h1>
+                    <p class="text-xs text-purple-900/80">Lee–Kesler BWR &bull; Peng–Robinson &bull; Virial &bull; Rackett &bull; Polarity Accountability</p>
+                </div>
+            </div>
+            <!-- Navigation Tabs -->
+            <nav class="flex flex-wrap gap-1 bg-white/60 p-1.5 rounded-xl border border-purple-300/50">
+                <button onclick="switchTab('lesson')" id="nav-lesson" class="tab-btn px-3 py-2 text-xs font-semibold rounded-lg transition bg-gradient-to-r from-pink-500 to-purple-600 !text-white shadow">
+                    <i class="fa-solid fa-book-open mr-1 text-pink-100"></i> 1. Theory &amp; Quiz
+                </button>
+                <button onclick="switchTab('calculator')" id="nav-calculator" class="tab-btn px-3 py-2 text-xs font-semibold rounded-lg transition text-purple-800/60 cursor-not-allowed">
+                    <i class="fa-solid fa-lock mr-1 lock-icon"></i> Solver
+                </button>
+                <button onclick="switchTab('comparison')" id="nav-comparison" class="tab-btn px-3 py-2 text-xs font-semibold rounded-lg transition text-purple-800/60 cursor-not-allowed">
+                    <i class="fa-solid fa-lock mr-1 lock-icon"></i> Full Comparison
+                </button>
+                <button onclick="switchTab('plots')" id="nav-plots" class="tab-btn px-3 py-2 text-xs font-semibold rounded-lg transition text-purple-800/60 cursor-not-allowed">
+                    <i class="fa-solid fa-lock mr-1 lock-icon"></i> Isotherms &amp; Z Plots
+                </button>
+                <button onclick="switchTab('challenges')" id="nav-challenges" class="tab-btn px-3 py-2 text-xs font-semibold rounded-lg transition text-purple-800/60 cursor-not-allowed">
+                    <i class="fa-solid fa-lock mr-1 lock-icon text-amber-600"></i> AI Error Challenges
+                </button>
+            </nav>
+        </div>
+    </header>
+
+    <!-- Quick Benchmark Presets Bar -->
+    <div id="benchmark-bar" class="hidden bg-gradient-to-r from-pink-100/80 via-fuchsia-100/80 to-purple-100/80 backdrop-blur-sm border-b border-purple-300/40">
+        <div class="max-w-7xl mx-auto px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
+            <span class="text-xs font-semibold text-purple-900 flex items-center gap-1.5">
+                <i class="fa-solid fa-check-double text-pink-600"></i> Verification Benchmarks (1-Click Check):
+            </span>
+            <div class="flex flex-wrap gap-2">
+                <button onclick="loadBenchmark('co2_350_50')" class="text-xs bg-white/80 hover:bg-pink-200/70 text-indigo-950 px-3 py-1.5 rounded-lg border border-purple-300/60 transition font-medium">
+                    1. CO₂ (350 K, 50 bar) &rarr; Z = 0.844
+                </button>
+                <button onclick="loadBenchmark('propane_350_50')" class="text-xs bg-white/80 hover:bg-pink-200/70 text-indigo-950 px-3 py-1.5 rounded-lg border border-purple-300/60 transition font-medium">
+                    2. Propane (350 K, 50 bar) &rarr; Liquid Z = 0.188
+                </button>
+                <button onclick="loadBenchmark('butane_510_25')" class="text-xs bg-white/80 hover:bg-pink-200/70 text-indigo-950 px-3 py-1.5 rounded-lg border border-purple-300/60 transition font-medium">
+                    3. n-Butane (510 K, 25 bar) &rarr; Z = 0.873
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Main Container -->
+    <main class="flex-grow max-w-7xl w-full mx-auto p-4 sm:p-6 space-y-6">
+
+        <!-- Notification Toast -->
+        <div id="toast" class="hidden fixed bottom-5 right-5 z-50 bg-slate-900 border border-slate-700 text-slate-100 px-4 py-3 rounded-xl shadow-2xl flex items-center gap-3 transition-all duration-300">
+            <span id="toast-icon"></span>
+            <p id="toast-msg" class="text-sm"></p>
+        </div>
+
+        <!-- TAB 0: LESSON & THEORY MODULE -->
+        <div id="tab-lesson" class="tab-content active space-y-6">
+            <div class="bg-slate-900 border border-slate-800 rounded-2xl p-6 sm:p-8 shadow-xl space-y-6">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                        <span class="text-xs font-bold uppercase tracking-wider text-sky-400 bg-sky-500/10 px-3 py-1 rounded-full border border-sky-500/20">Step 1: Chapter 3 Foundation &amp; Concept Check</span>
+                        <h2 class="text-2xl font-bold text-white mt-2">Thermodynamic Volumetric Properties &amp; Model Theory</h2>
+                        <p class="text-sm text-slate-400 mt-1">Read the core concepts below and complete the 6-question check at the bottom to unlock the interactive solver.</p>
+                    </div>
+                    <div id="quiz-status-badge" class="text-xs font-semibold px-3.5 py-2 rounded-xl bg-amber-500/15 text-amber-300 border border-amber-500/30 self-start sm:self-center">
+                        <i class="fa-solid fa-lock mr-1.5"></i> Solver Locked (0/6 Answered)
+                    </div>
+                </div>
+
+                <!-- Section 1: Fundamental State Variables & Critical Constants -->
+                <div class="space-y-3">
+                    <h3 class="text-base font-bold text-white flex items-center gap-2">
+                        <i class="fa-solid fa-compass-drafting text-sky-400"></i> 1. Physical &amp; Geometric Meaning of Fundamental Terms
+                    </h3>
+                    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 text-xs">
+                        <div class="bg-slate-950 p-4 rounded-xl border border-slate-800 space-y-1.5">
+                            <h4 class="font-bold text-white flex items-center justify-between">
+                                <span>Critical Point (T<sub>c</sub>, P<sub>c</sub>, V<sub>c</sub>)</span>
+                                <span class="mono-font text-[10px] text-sky-400 bg-sky-500/10 px-2 py-0.5 rounded">Apex of Dome</span>
+                            </h4>
+                            <p class="text-slate-300 leading-relaxed">
+                                <strong>Physical:</strong> The highest temperature (<span class="mono-font">T<sub>c</sub></span>) and pressure (<span class="mono-font">P<sub>c</sub></span>) at which distinct liquid and vapor phases can coexist. Above <span class="mono-font">T<sub>c</sub></span>, gas cannot be liquefied by pressure alone.<br>
+                                <strong>Geometric:</strong> The horizontal inflection point on the critical isotherm (<span class="mono-font">T<sub>r</sub> = 1</span>) of a <span class="mono-font">P–V</span> diagram where <span class="mono-font">(&part;P/&part;V)<sub>T</sub> = 0</span> and <span class="mono-font">(&part;<sup>2</sup>P/&part;V<sup>2</sup>)<sub>T</sub> = 0</span>.
+                            </p>
+                        </div>
+
+                        <div class="bg-slate-950 p-4 rounded-xl border border-slate-800 space-y-1.5">
+                            <h4 class="font-bold text-white flex items-center justify-between">
+                                <span>Reduced Properties (T<sub>r</sub>, P<sub>r</sub>, V<sub>r</sub>)</span>
+                                <span class="mono-font text-[10px] text-brand-400 bg-brand-500/10 px-2 py-0.5 rounded">Dimensionless</span>
+                            </h4>
+                            <p class="text-slate-300 leading-relaxed">
+                                Defined as <span class="mono-font text-sky-300">T<sub>r</sub> = T/T<sub>c</sub></span>, <span class="mono-font text-sky-300">P<sub>r</sub> = P/P<sub>c</sub></span>, and ideal-reduced volume <span class="mono-font text-sky-300">V<sub>r</sub> = Z&middot;T<sub>r</sub>/P<sub>r</sub> = V/(RT<sub>c</sub>/P<sub>c</sub>)</span>.<br>
+                                <strong>Physical:</strong> Measures how far a fluid is from its critical state. By the <em>Corresponding-States Principle</em>, different fluids at equal <span class="mono-font">(T<sub>r</sub>, P<sub>r</sub>)</span> have nearly identical molecular packing and <span class="mono-font">Z</span>.
+                            </p>
+                        </div>
+
+                        <div class="bg-slate-950 p-4 rounded-xl border border-slate-800 space-y-1.5">
+                            <h4 class="font-bold text-white flex items-center justify-between">
+                                <span>Compressibility Factor (Z)</span>
+                                <span class="mono-font text-[10px] text-brand-400 bg-brand-500/10 px-2 py-0.5 rounded">Z = PV/(RT)</span>
+                            </h4>
+                            <p class="text-slate-300 leading-relaxed">
+                                <strong>Physical:</strong> Ratio of actual molar volume to ideal gas volume at the same <span class="mono-font">T</span> and <span class="mono-font">P</span>. <span class="mono-font">Z &lt; 1</span> means attractive forces pull molecules closer; <span class="mono-font">Z &gt; 1</span> means hard-core repulsion dominates.<br>
+                                <strong>Geometric:</strong> Vertical departure from the horizontal <span class="mono-font">Z = 1.0</span> line on a <span class="mono-font">Z vs. P<sub>r</sub></span> chart.
+                            </p>
+                        </div>
+
+                        <div class="bg-slate-950 p-4 rounded-xl border border-slate-800 space-y-1.5">
+                            <h4 class="font-bold text-white flex items-center justify-between">
+                                <span>Acentric Factor (&omega;)</span>
+                                <span class="mono-font text-[10px] text-purple-400 bg-purple-500/10 px-2 py-0.5 rounded">Shape &amp; Polarity</span>
+                            </h4>
+                            <p class="text-slate-300 leading-relaxed">
+                                Defined by Pitzer as <span class="mono-font text-sky-300">&omega; = &minus;1.0 &minus; log<sub>10</sub>(P<sub>sat</sub>/P<sub>c</sub>)<sub>Tr=0.7</sub></span>.<br>
+                                <strong>Physical:</strong> Quantifies non-sphericity of a molecule's force field. Simple spherical atoms (Ar, Kr, CH<sub>4</sub>) have <span class="mono-font">&omega; &approx; 0</span>; elongated chains or polar molecules have <span class="mono-font">&omega; &gt; 0</span>.
+                            </p>
+                        </div>
+
+                        <div class="bg-slate-950 p-4 rounded-xl border border-slate-800 space-y-1.5">
+                            <h4 class="font-bold text-white flex items-center justify-between">
+                                <span>Saturation Pressure (P<sub>sat</sub>) &amp; Dome</span>
+                                <span class="mono-font text-[10px] text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded">VLE Envelope</span>
+                            </h4>
+                            <p class="text-slate-300 leading-relaxed">
+                                <strong>Physical:</strong> The exact boiling/condensation pressure at a given subcritical <span class="mono-font">T &lt; T<sub>c</sub></span> where liquid and vapor share equal fugacity (<span class="mono-font">ln &phi;<sub>L</sub> = ln &phi;<sub>V</sub></span>).<br>
+                                <strong>Geometric:</strong> The dashed bell-shaped coexistence curve enclosing the two-phase region on a <span class="mono-font">P–V</span> plot.
+                            </p>
+                        </div>
+
+                        <div class="bg-slate-950 p-4 rounded-xl border border-slate-800 space-y-1.5">
+                            <h4 class="font-bold text-white flex items-center justify-between">
+                                <span>Polarity &amp; H-Bonding</span>
+                                <span class="mono-font text-[10px] text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded">Accountability</span>
+                            </h4>
+                            <p class="text-slate-300 leading-relaxed">
+                                <strong>Physical:</strong> Asymmetric charge distribution (e.g., H<sub>2</sub>O, NH<sub>3</sub>) creates strong dipole attraction and hydrogen-bonded clusters that cannot be captured by spherical acentric factor correlations alone.
+                            </p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Section 2: Where to Use Each Equation of State -->
+                <div class="space-y-3 pt-2">
+                    <h3 class="text-base font-bold text-white flex items-center gap-2">
+                        <i class="fa-solid fa-map-signs text-brand-400"></i> 2. Equations of State &amp; Where to Use Each Model
+                    </h3>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+                        <div class="bg-slate-950 p-4 rounded-xl border border-slate-800 space-y-2">
+                            <div class="flex justify-between items-center">
+                                <span class="font-bold text-slate-200 text-sm">1. Ideal Gas Law</span>
+                                <span class="mono-font text-sky-300 bg-slate-900 px-2 py-0.5 rounded border border-slate-800">Z = 1 &nbsp;|&nbsp; PV = RT</span>
+                            </div>
+                            <p class="text-slate-300 leading-relaxed">
+                                <strong class="text-emerald-400">Where to Use:</strong> Very low pressures (<span class="mono-font">P<sub>r</sub> &ll; 0.1</span>) or very high temperatures (<span class="mono-font">T<sub>r</sub> &gt; 2</span>) where <span class="mono-font">|Z &minus; 1| &le; 0.05</span>.<br>
+                                <strong class="text-rose-400">Do Not Use:</strong> High-pressure gases, near the critical point, or any liquid phase.
+                            </p>
+                        </div>
+
+                        <div class="bg-slate-950 p-4 rounded-xl border border-slate-800 space-y-2">
+                            <div class="flex justify-between items-center">
+                                <span class="font-bold text-purple-400 text-sm">2. Two-Term Virial EOS</span>
+                                <span class="mono-font text-sky-300 bg-slate-900 px-2 py-0.5 rounded border border-slate-800">Z = 1 + B&#770;P<sub>r</sub>/T<sub>r</sub></span>
+                            </div>
+                            <p class="text-slate-300 leading-relaxed">
+                                <strong class="text-emerald-400">Where to Use:</strong> Low-to-moderate pressure gases and vapors where pairwise collisions dominate and reduced volume <span class="mono-font">V<sub>r</sub> &ge; 2.0</span>.<br>
+                                <strong class="text-rose-400">Do Not Use:</strong> High densities (<span class="mono-font">V<sub>r</sub> &lt; 2.0</span>) or liquids (3-body and higher collisions cause severe divergence).
+                            </p>
+                        </div>
+
+                        <div class="bg-slate-950 p-4 rounded-xl border border-slate-800 space-y-2">
+                            <div class="flex justify-between items-center">
+                                <span class="font-bold text-sky-400 text-sm">3. Lee–Kesler (Modified BWR)</span>
+                                <span class="mono-font text-sky-300 bg-slate-900 px-2 py-0.5 rounded border border-slate-800">Z = Z<sup>(0)</sup> + &omega;Z<sup>(1)</sup></span>
+                            </div>
+                            <p class="text-slate-300 leading-relaxed">
+                                <strong class="text-emerald-400">Where to Use:</strong> Broadest general-purpose accuracy across non-polar and slightly polar gases, supercritical fluids, and compressed liquids.<br>
+                                <strong class="text-rose-400">Do Not Use:</strong> Strongly polar or hydrogen-bonding fluids (H<sub>2</sub>O, NH<sub>3</sub>, alcohols) without polar corrections.
+                            </p>
+                        </div>
+
+                        <div class="bg-slate-950 p-4 rounded-xl border border-slate-800 space-y-2">
+                            <div class="flex justify-between items-center">
+                                <span class="font-bold text-brand-400 text-sm">4. Peng–Robinson &amp; Rackett</span>
+                                <span class="mono-font text-sky-300 bg-slate-900 px-2 py-0.5 rounded border border-slate-800">Cubic EOS &amp; V<sub>sat</sub></span>
+                            </div>
+                            <p class="text-slate-300 leading-relaxed">
+                                <strong class="text-emerald-400">Where to Use:</strong> PR handles continuous gas/liquid VLE across wide conditions (selecting smallest root <span class="mono-font">Z<sub>l</sub></span> for liquid, largest <span class="mono-font">Z<sub>v</sub></span> for vapor). Rackett applies strictly to subcritical liquids (<span class="mono-font">T<sub>r</sub> &lt; 1</span>).
+                            </p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Section 3: Easy Concept Check Quiz (6 MCQs) -->
+                <div class="space-y-4 pt-4 border-t border-slate-800">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                        <div>
+                            <h3 class="text-base font-bold text-white flex items-center gap-2">
+                                <i class="fa-solid fa-circle-question text-amber-400"></i> 3. Quick Theory Check (Attempt All 6 Questions to Unlock Solver)
+                            </h3>
+                            <p class="text-xs text-slate-400 mt-0.5">Select an answer for each question. Instant explanations are shown after every selection.</p>
+                        </div>
+                        <span id="quiz-score-pill" class="text-xs font-mono bg-slate-950 text-sky-400 px-3 py-1.5 rounded-lg border border-slate-800">Score: 0 / 6</span>
+                    </div>
+
+                    <div id="quiz-container" class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+                        <!-- Populated dynamically by renderQuiz() -->
+                    </div>
+
+                    <div id="unlock-banner" class="bg-slate-950 border border-slate-800 rounded-xl p-4 flex flex-col sm:flex-row items-center justify-between gap-4">
+                        <div class="flex items-center gap-3">
+                            <div id="unlock-icon-box" class="w-10 h-10 rounded-xl bg-amber-500/15 text-amber-400 border border-amber-500/30 flex items-center justify-center shrink-0">
+                                <i class="fa-solid fa-lock text-base"></i>
+                            </div>
+                            <div>
+                                <h4 id="unlock-title" class="font-bold text-white text-sm">Solver Access Locked</h4>
+                                <p id="unlock-desc" class="text-xs text-slate-400">Please attempt all 6 basic theory questions above to unlock the Thermodynamic Solver, Plots, and AI Challenges.</p>
+                            </div>
+                        </div>
+                        <button id="launch-solver-btn" onclick="launchUnlockedSolver()" disabled class="bg-slate-800 text-slate-500 cursor-not-allowed font-semibold text-xs py-3 px-6 rounded-xl transition flex items-center gap-2 whitespace-nowrap">
+                            <i class="fa-solid fa-lock"></i> <span>Complete 6 MCQs to Open Solver</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- TAB 1: CALCULATOR & INTELLIGENCE ENGINE -->
+        <div id="tab-calculator" class="tab-content space-y-6">
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                
+                <!-- Left Column: Inputs & Fluid Selection -->
+                <div class="lg:col-span-4 space-y-5">
+                    <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl space-y-4">
+                        <div class="flex justify-between items-center">
+                            <h2 class="text-xs font-bold uppercase tracking-wider text-slate-300 flex items-center gap-2">
+                                <i class="fa-solid fa-droplet text-brand-500"></i> Fluid Properties
+                            </h2>
+                            <span class="text-[11px] text-slate-400 font-mono">Table B.1 SVNA</span>
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-medium text-slate-300 mb-1">Select Pure Fluid</label>
+                            <select id="fluid-select" onchange="loadFluidData(); runSolver();" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-slate-100 focus:outline-none focus:border-brand-500">
+                                <option value="custom">-- Custom Fluid --</option>
+                                <option value="co2" selected>Carbon Dioxide (CO₂)</option>
+                                <option value="propane">Propane (C₃H₈)</option>
+                                <option value="n-butane">n-Butane (C₄H₁₀)</option>
+                                <option value="methane">Methane (CH₄)</option>
+                                <option value="nitrogen">Nitrogen (N₂)</option>
+                                <option value="water">Water (H₂O) — Strongly Polar</option>
+                                <option value="ammonia">Ammonia (NH₃) — Strongly Polar</option>
+                            </select>
+                        </div>
+
+                        <div class="grid grid-cols-2 gap-3">
+                            <div>
+                                <label class="block text-xs font-medium text-slate-300 mb-1">T<sub>c</sub> (K)</label>
+                                <input type="number" id="tc" value="304.2" step="0.1" oninput="runSolver()" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-slate-100 mono-font">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-medium text-slate-300 mb-1">P<sub>c</sub> (bar)</label>
+                                <input type="number" id="pc" value="73.83" step="0.01" oninput="runSolver()" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-slate-100 mono-font">
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-3 gap-2.5">
+                            <div>
+                                <label class="block text-xs font-medium text-slate-300 mb-1">&omega; (Acentric)</label>
+                                <input type="number" id="omega" value="0.224" step="0.001" oninput="runSolver()" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-2.5 py-2 text-sm text-slate-100 mono-font">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-medium text-slate-300 mb-1">Z<sub>c</sub></label>
+                                <input type="number" id="zc" value="0.274" step="0.001" oninput="runSolver()" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-2.5 py-2 text-sm text-slate-100 mono-font">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-medium text-slate-300 mb-1">MW (g/mol)</label>
+                                <input type="number" id="mw" value="44.01" step="0.01" oninput="runSolver()" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-2.5 py-2 text-sm text-slate-100 mono-font">
+                            </div>
+                        </div>
+
+                        <div>
+                            <label class="flex items-center space-x-2.5 text-xs text-slate-300 cursor-pointer p-2.5 bg-slate-950 rounded-xl border border-slate-800 hover:border-amber-500/40 transition">
+                                <input type="checkbox" id="is-polar" onchange="runSolver()" class="rounded bg-slate-900 border-slate-700 text-brand-600 focus:ring-brand-500">
+                                <span class="font-medium">Polar / Associating Molecule (H-Bonding Accountability)</span>
+                            </label>
+                        </div>
+
+                        <!-- Acentric Factor Estimator -->
+                        <div class="pt-3 border-t border-slate-800 space-y-2">
+                            <span class="text-xs font-semibold text-brand-400 block">
+                                <i class="fa-solid fa-calculator mr-1"></i> Estimate &omega; from P<sub>sat</sub> at T<sub>r</sub> = 0.7
+                            </span>
+                            <div class="flex gap-2">
+                                <input type="number" id="psat-tr07" placeholder="P_sat at 0.7 Tc (bar)" step="0.01" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-1.5 text-xs text-slate-100 mono-font">
+                                <button onclick="calculateOmega()" class="bg-slate-800 hover:bg-slate-700 text-xs font-semibold px-3 py-1.5 rounded-xl transition whitespace-nowrap border border-slate-700">Calc &omega;</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Operating Conditions & Unit Converter -->
+                    <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl space-y-4">
+                        <div class="flex justify-between items-center">
+                            <h2 class="text-xs font-bold uppercase tracking-wider text-slate-300 flex items-center gap-2">
+                                <i class="fa-solid fa-sliders text-brand-500"></i> State Conditions
+                            </h2>
+                            <select id="unit-system" onchange="onUnitSystemChange()" class="bg-slate-950 border border-slate-800 text-[11px] text-slate-300 rounded-lg px-2 py-1">
+                                <option value="metric_bar">bar / K</option>
+                                <option value="metric_mpa">MPa / K</option>
+                                <option value="celsius">bar / °C</option>
+                            </select>
+                        </div>
+
+                        <div class="grid grid-cols-2 gap-3">
+                            <div>
+                                <label id="label-t" class="block text-xs font-medium text-slate-300 mb-1">Temperature, T (K)</label>
+                                <input type="number" id="input-t" value="350.0" step="1.0" oninput="runSolver()" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-slate-100 mono-font">
+                            </div>
+                            <div>
+                                <label id="label-p" class="block text-xs font-medium text-slate-300 mb-1">Pressure, P (bar)</label>
+                                <input type="number" id="input-p" value="50.0" step="1.0" oninput="runSolver()" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-slate-100 mono-font">
+                            </div>
+                        </div>
+
+                        <!-- Sensitivity Sliders -->
+                        <div class="space-y-3 pt-2 border-t border-slate-800">
+                            <div>
+                                <div class="flex justify-between text-[11px] text-slate-400 mb-1">
+                                    <span>Pressure Sensitivity Slider</span>
+                                    <span id="slider-p-val" class="mono-font text-brand-400">50 bar</span>
+                                </div>
+                                <input type="range" id="slider-p" min="1" max="300" value="50" step="1" oninput="onSliderP(this.value)" class="w-full accent-brand-500 cursor-pointer">
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Live Molecular Micro-Chamber Animation -->
+                    <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl space-y-3">
+                        <div class="flex justify-between items-center">
+                            <h2 class="text-xs font-bold uppercase tracking-wider text-slate-300 flex items-center gap-2">
+                                <i class="fa-solid fa-braille text-sky-400"></i> Molecular Micro-Chamber
+                            </h2>
+                            <span id="chamber-regime-badge" class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-300 border border-sky-500/30">Attraction (Z &lt; 1)</span>
+                        </div>
+                        <div class="bg-slate-950 rounded-xl border border-slate-800 relative h-52 w-full overflow-hidden">
+                            <canvas id="molecular-chamber-canvas" class="w-full h-full block"></canvas>
+                            <div id="chamber-hud" class="absolute bottom-2 left-2.5 right-2.5 flex justify-between items-center text-[10px] font-mono text-slate-400 pointer-events-none bg-slate-950/75 px-2 py-1 rounded-lg border border-slate-800/80">
+                                <span id="chamber-speed-label">KE ∝ T: 350 K</span>
+                                <span id="chamber-force-label">Intermolecular: Attractive</span>
+                            </div>
+                        </div>
+                        <p class="text-[11px] text-slate-400 leading-relaxed">
+                            <strong class="text-slate-300">Live Physics:</strong> Piston boundary scales with molar volume <span class="mono-font text-sky-300">V</span>; particle velocity scales with <span class="mono-font text-amber-300">&radic;T</span>; glowing bonds appear when <span class="mono-font text-emerald-300">Z &lt; 1</span> or <span class="mono-font text-amber-300">Polar/H-Bonding</span> is active.
+                        </p>
+                    </div>
+                </div>
+
+                <!-- Right Column: Results & Polarity Intelligence -->
+                <div class="lg:col-span-8 space-y-5">
+                    
+                    <!-- Intelligence & Polarity Accountability Card -->
+                    <div class="bg-gradient-to-br from-slate-900 to-slate-950 border border-slate-800 rounded-2xl p-5 shadow-xl space-y-4">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <h2 class="text-xs font-bold uppercase tracking-wider text-slate-300 flex items-center gap-2">
+                                <i class="fa-solid fa-brain text-amber-400"></i> Thermodynamic Intelligence &amp; Accountability
+                            </h2>
+                            <span id="badge-phase" class="text-xs px-3 py-1 rounded-full font-semibold bg-blue-500/20 text-blue-400 border border-blue-500/30">Analyzing...</span>
+                        </div>
+                        
+                        <div class="grid grid-cols-2 sm:grid-cols-5 gap-2.5 bg-slate-950 p-3.5 rounded-xl border border-slate-800">
+                            <div>
+                                <span class="text-[10px] text-slate-400 uppercase tracking-wide block">Reduced Temp (T<sub>r</sub>)</span>
+                                <span id="res-tr" class="text-sm font-bold mono-font text-white">-</span>
+                            </div>
+                            <div>
+                                <span class="text-[10px] text-slate-400 uppercase tracking-wide block">Reduced Press (P<sub>r</sub>)</span>
+                                <span id="res-pr" class="text-sm font-bold mono-font text-white">-</span>
+                            </div>
+                            <div>
+                                <span class="text-[10px] text-slate-400 uppercase tracking-wide block">Reduced Vol (V<sub>r</sub>)</span>
+                                <span id="res-vr" class="text-sm font-bold mono-font text-sky-400">-</span>
+                            </div>
+                            <div>
+                                <span class="text-[10px] text-slate-400 uppercase tracking-wide block">P<sub>sat</sub> (LK Est.)</span>
+                                <span id="res-psat" class="text-sm font-bold mono-font text-slate-300">-</span>
+                            </div>
+                            <div>
+                                <span class="text-[10px] text-slate-400 uppercase tracking-wide block">Recommended Z</span>
+                                <span id="res-z-primary" class="text-sm font-bold mono-font text-brand-400">-</span>
+                            </div>
+                        </div>
+
+                        <div id="recommendation-text" class="text-xs text-slate-200 space-y-2.5 bg-slate-950 p-4 rounded-xl border border-slate-800 leading-relaxed">
+                            <!-- Populated dynamically -->
+                        </div>
+                    </div>
+
+                    <!-- Cubic Roots & Real Lee-Kesler Breakdown -->
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl space-y-3">
+                            <h3 class="text-xs font-bold uppercase tracking-wider text-slate-300 flex items-center gap-2">
+                                <i class="fa-solid fa-cube text-brand-500"></i> Peng–Robinson Cubic Roots (Z<sub>l</sub> vs Z<sub>v</sub>)
+                            </h3>
+                            <div id="cubic-roots-box" class="space-y-2 text-xs text-slate-300">
+                                <!-- Populated dynamically -->
+                            </div>
+                        </div>
+
+                        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl space-y-3">
+                            <h3 class="text-xs font-bold uppercase tracking-wider text-slate-300 flex items-center gap-2">
+                                <i class="fa-solid fa-chart-area text-sky-400"></i> Lee–Kesler BWR Corresponding-States (Z<sup>(0)</sup>, Z<sup>(1)</sup>)
+                            </h3>
+                            <div id="pitzer-box" class="space-y-2 text-xs text-slate-300">
+                                <!-- Populated dynamically -->
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Residual & Departure Properties Card (Ch. 6 Extension) -->
+                    <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl space-y-3">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <h3 class="text-xs font-bold uppercase tracking-wider text-slate-300 flex items-center gap-2">
+                                <i class="fa-solid fa-fire-flame-curved text-purple-400"></i> Residual &amp; Departure Properties (Peng–Robinson &amp; Lee–Kesler)
+                            </h3>
+                            <span class="text-[10px] font-mono bg-purple-500/15 text-purple-300 px-2.5 py-0.5 rounded-full border border-purple-500/30">H<sup>R</sup> &bull; S<sup>R</sup> &bull; &phi; &bull; f = &phi;P</span>
+                        </div>
+                        <div id="residual-box" class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs text-slate-300">
+                            <!-- Populated dynamically -->
+                        </div>
+                    </div>
+
+                    <!-- Quick Model Comparison Table -->
+                    <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl space-y-4">
+                        <div class="flex justify-between items-center">
+                            <h3 class="text-xs font-bold uppercase tracking-wider text-slate-300 flex items-center gap-2">
+                                <i class="fa-solid fa-table-list text-brand-500"></i> Summary of Volumetric Property Predictions
+                            </h3>
+                            <div class="flex gap-2">
+                                <button onclick="exportReport()" class="text-xs bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-1.5 rounded-lg border border-slate-700 transition flex items-center gap-1.5">
+                                    <i class="fa-solid fa-download text-sky-400"></i> Export Report
+                                </button>
+                                <button onclick="switchTab('comparison')" class="text-xs text-brand-400 hover:underline font-medium">Full Details <i class="fa-solid fa-arrow-right ml-1"></i></button>
+                            </div>
+                        </div>
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-left text-xs">
+                                <thead class="bg-slate-950 text-slate-400 uppercase font-mono text-[10px]">
+                                    <tr>
+                                        <th class="p-2.5 rounded-l-lg">Equation / Correlation</th>
+                                        <th class="p-2.5">Z Factor</th>
+                                        <th class="p-2.5">Molar Vol V (cm<sup>3</sup>/mol)</th>
+                                        <th class="p-2.5">Density &rho; (g/cm<sup>3</sup>)</th>
+                                        <th class="p-2.5 rounded-r-lg">Validity &amp; Status</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="quick-results-body" class="divide-y divide-slate-800">
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                </div>
+            </div>
+        </div>
+
+        <!-- TAB 2: MODEL COMPARISON TABLE -->
+        <div id="tab-comparison" class="tab-content space-y-6">
+            <div class="bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl space-y-4">
+                <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+                    <div>
+                        <h2 class="text-base font-bold text-white flex items-center gap-2">
+                            <i class="fa-solid fa-table-cells text-brand-500"></i> Complete Equation of State &amp; Correlation Evaluation
+                        </h2>
+                        <p class="text-xs text-slate-400">Detailed comparison of Z, Molar Volume, Density, and Thermodynamic Validity Ranges.</p>
+                    </div>
+                    <button onclick="runSolver()" class="bg-brand-600 hover:bg-brand-500 text-xs font-semibold px-4 py-2 rounded-xl text-white shadow transition flex items-center gap-2">
+                        <i class="fa-solid fa-rotate"></i> Refresh Calculations
+                    </button>
+                </div>
+
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left text-xs">
+                        <thead class="bg-slate-950 text-slate-400 uppercase font-mono text-[10px] tracking-wider">
+                            <tr>
+                                <th class="p-3">Model / Method</th>
+                                <th class="p-3">Compressibility (Z)</th>
+                                <th class="p-3">Molar Volume (cm<sup>3</sup>/mol)</th>
+                                <th class="p-3">Density (g/cm<sup>3</sup>)</th>
+                                <th class="p-3">Thermodynamic Assessment &amp; Range Accountability</th>
+                            </tr>
+                        </thead>
+                        <tbody id="full-comparison-body" class="divide-y divide-slate-800">
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- TAB 3: PLOTS & ISOTHERMS -->
+        <div id="tab-plots" class="tab-content space-y-6">
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl space-y-4">
+                    <div class="flex justify-between items-center">
+                        <div>
+                            <h3 id="plot1-title" class="text-sm font-bold text-white flex items-center gap-2">
+                                <i class="fa-solid fa-chart-line text-brand-500"></i> Z vs. Reduced Pressure (Pᵣ) at Current Tᵣ
+                            </h3>
+                            <p id="plot1-subtitle" class="text-xs text-slate-400 mt-0.5">Comparing Ideal Gas, Two-Term Virial (solid for Vᵣ ≥ 2, dashed for Vᵣ &lt; 2), Lee–Kesler BWR, and Peng–Robinson.</p>
+                        </div>
+                        <button onclick="updatePlots()" class="text-xs bg-slate-800 hover:bg-slate-700 px-3 py-1.5 rounded-lg text-slate-200 transition border border-slate-700">Refresh</button>
+                    </div>
+                    <div class="bg-slate-950 p-3 rounded-xl border border-slate-800 relative h-96">
+                        <canvas id="chartZPr"></canvas>
+                    </div>
+                </div>
+
+                <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl space-y-4">
+                    <div class="flex justify-between items-center">
+                        <div>
+                            <h3 id="plot2-title" class="text-sm font-bold text-white flex items-center gap-2">
+                                <i class="fa-solid fa-wave-square text-brand-500"></i> P–V Diagram: PR Isotherms &amp; Saturation Dome
+                            </h3>
+                            <p id="plot2-subtitle" class="text-xs text-slate-400 mt-0.5">Logarithmic V axis showing van der Waals loops, equal-fugacity binodal dome, and Virial limit (Vᵣ = 2).</p>
+                        </div>
+                        <button onclick="updatePlots()" class="text-xs bg-slate-800 hover:bg-slate-700 px-3 py-1.5 rounded-lg text-slate-200 transition border border-slate-700">Refresh</button>
+                    </div>
+                    <div class="bg-slate-950 p-3 rounded-xl border border-slate-800 relative h-96">
+                        <canvas id="chartPV"></canvas>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Interactive 3D P-V-T Thermodynamic Surface View -->
+            <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl space-y-4">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                        <h3 class="text-sm font-bold text-white flex items-center gap-2">
+                            <i class="fa-solid fa-cubes text-sky-400"></i> Interactive 3D P–V–T Thermodynamic Surface (Peng–Robinson EOS)
+                        </h3>
+                        <p class="text-xs text-slate-400 mt-0.5">Drag to rotate &bull; Scroll to zoom &bull; Tracks the glowing operating point <span class="text-amber-400 font-semibold">(P, V, T)</span> across liquid, two-phase dome, and supercritical regions.</p>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <div class="flex items-center gap-2 bg-slate-950 px-3 py-1.5 rounded-xl border border-slate-800 text-xs">
+                            <span class="text-slate-400">T:</span>
+                            <input type="range" id="plot-sweep-t" min="150" max="700" value="350" step="1" oninput="onPlotSweepT(this.value)" class="w-20 sm:w-28 accent-sky-500 cursor-pointer">
+                            <span id="plot-sweep-t-val" class="mono-font text-sky-400 font-semibold w-14 text-right">350 K</span>
+                        </div>
+                        <div class="flex items-center gap-2 bg-slate-950 px-3 py-1.5 rounded-xl border border-slate-800 text-xs">
+                            <span class="text-slate-400">P:</span>
+                            <input type="range" id="plot-sweep-p" min="1" max="250" value="50" step="1" oninput="onPlotSweepP(this.value)" class="w-20 sm:w-28 accent-amber-500 cursor-pointer">
+                            <span id="plot-sweep-p-val" class="mono-font text-amber-400 font-semibold w-14 text-right">50 bar</span>
+                        </div>
+                        <button type="button" onclick="reset3DCamera()" class="text-xs bg-slate-800 hover:bg-slate-700 px-3 py-1.5 rounded-lg text-slate-200 transition border border-slate-700">
+                            <i class="fa-solid fa-compass mr-1"></i> Reset View
+                        </button>
+                    </div>
+                </div>
+                <div id="pvt-3d-container" class="bg-slate-950 rounded-xl border border-slate-800 relative h-[440px] w-full overflow-hidden cursor-grab active:cursor-grabbing">
+                    <div class="absolute top-3 left-3 z-10 bg-slate-900/85 backdrop-blur-sm border border-slate-800 rounded-lg px-3 py-2 text-[11px] space-y-1 pointer-events-none">
+                        <div class="flex items-center gap-2"><span class="w-2.5 h-2.5 rounded-full bg-amber-400 inline-block"></span><span class="text-slate-200 font-semibold" id="hud-3d-state">Current State (P, V, T)</span></div>
+                        <div class="flex items-center gap-2"><span class="w-2.5 h-2.5 rounded-full bg-emerald-400 inline-block"></span><span class="text-emerald-300 font-medium" id="hud-3d-phase">Phase: Superheated Gas</span></div>
+                        <div class="flex items-center gap-2"><span class="w-2.5 h-2.5 rounded-full bg-rose-500 inline-block"></span><span class="text-slate-300">Critical Point (P<sub>c</sub>, V<sub>c</sub>, T<sub>c</sub>)</span></div>
+                        <div class="flex items-center gap-2"><span class="w-2.5 h-0.5 bg-sky-400 inline-block"></span><span class="text-slate-400">Saturation Dome Binodal Ridge</span></div>
+                    </div>
+                    <div class="absolute bottom-3 right-3 z-10 bg-slate-900/80 border border-slate-800 rounded-lg px-2.5 py-1 text-[10px] text-slate-400 pointer-events-none font-mono">
+                        3D Printed Solid Manifold &bull; X = Volume (V) &bull; Y = Pressure (P) &bull; Z = Temperature (T)
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- TAB 4: AI ERROR CHALLENGE & STRESS-TEST SUITE -->
+        <div id="tab-challenges" class="tab-content space-y-6">
+            <div class="bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl space-y-5">
+                <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-800 pb-4">
+                    <div>
+                        <span class="text-[11px] font-bold uppercase tracking-wider text-amber-400 bg-amber-500/10 px-2.5 py-1 rounded-full border border-amber-500/20">Interactive Diagnostic Game</span>
+                        <h2 class="text-lg font-bold text-white flex items-center gap-2 mt-2">
+                            <i class="fa-solid fa-user-gear text-amber-400"></i> "Be the Thermodynamic Engineer" Challenge Mode
+                        </h2>
+                        <p class="text-xs text-slate-400 mt-0.5">A junior AI made critical thermodynamic mistakes across 7 cases. Diagnose the root cause, load or configure the state in your solver, and verify the true compressibility factor within <span class="text-emerald-400 font-semibold">±2% tolerance</span> to earn your Verified Engineer badges.</p>
+                    </div>
+                    <div class="bg-slate-950 border border-slate-800 rounded-xl p-3.5 min-w-[230px] space-y-2 shrink-0">
+                        <div class="flex justify-between items-center text-xs">
+                            <span class="text-slate-400 font-semibold">Mastery Progress</span>
+                            <span id="challenge-progress-text" class="mono-font font-bold text-amber-400">0 / 7 Verified</span>
+                        </div>
+                        <div class="w-full bg-slate-800 h-2 rounded-full overflow-hidden">
+                            <div id="challenge-progress-bar" class="bg-emerald-500 h-full transition-all duration-500" style="width: 0%"></div>
+                        </div>
+                        <p id="challenge-rank-label" class="text-[11px] text-slate-400">Rank: Junior Process Analyst</p>
+                    </div>
+                </div>
+
+                <!-- Live Solver Telemetry & Inline Tuner Bar inside Challenge Mode -->
+                <div class="bg-slate-950 border border-slate-800 rounded-xl p-4 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4">
+                    <div class="space-y-1">
+                        <span class="text-[10px] font-bold uppercase tracking-wider text-sky-400 flex items-center gap-1.5">
+                            <i class="fa-solid fa-satellite-dish"></i> Live Solver Telemetry (Synced in Real Time)
+                        </span>
+                        <div id="challenge-live-telemetry" class="text-xs text-slate-200 mono-font">
+                            Fluid: CO₂ &bull; T = 350.0 K &bull; P = 50.0 bar &bull; Polar: OFF &bull; Computed Z = 0.8436
+                        </div>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2 w-full lg:w-auto">
+                        <select id="challenge-quick-fluid" onchange="syncFromChallengeBar()" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-200">
+                            <option value="co2">CO₂</option>
+                            <option value="propane">Propane</option>
+                            <option value="n-butane">n-Butane</option>
+                            <option value="methane">Methane</option>
+                            <option value="nitrogen">Nitrogen</option>
+                            <option value="water">Water (H₂O)</option>
+                            <option value="ammonia">Ammonia (NH₃)</option>
+                        </select>
+                        <div class="flex items-center gap-1 bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-xs">
+                            <span class="text-slate-400">T(K):</span>
+                            <input type="number" id="challenge-quick-t" value="350" step="0.1" oninput="syncFromChallengeBar()" class="w-16 bg-transparent text-white mono-font focus:outline-none">
+                        </div>
+                        <div class="flex items-center gap-1 bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-xs">
+                            <span class="text-slate-400">P(bar):</span>
+                            <input type="number" id="challenge-quick-p" value="50" step="0.1" oninput="syncFromChallengeBar()" class="w-16 bg-transparent text-white mono-font focus:outline-none">
+                        </div>
+                        <label class="flex items-center gap-1.5 bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-300 cursor-pointer">
+                            <input type="checkbox" id="challenge-quick-polar" onchange="syncFromChallengeBar()" class="rounded bg-slate-800 border-slate-600 text-brand-500">
+                            <span>Polar</span>
+                        </label>
+                    </div>
+                </div>
+
+                <div id="challenge-cards-grid" class="grid grid-cols-1 lg:grid-cols-2 gap-4 pt-1">
+                    <!-- Populated dynamically by renderChallengeMissions() -->
+                </div>
+            </div>
+        </div>
+
+    </main>
+
+    <!-- Footer -->
+    <footer class="bg-gradient-to-r from-pink-200/85 via-fuchsia-200/85 to-purple-200/85 backdrop-blur-md border-t border-purple-300/60 py-4 mt-auto">
+        <div class="max-w-7xl mx-auto px-4 text-center text-xs text-purple-950/80 font-medium">
+            Thermodynamic Volumetric Properties Solver &bull; Chapter 3, Smith, Van Ness &amp; Abbott (Introduction to Chemical Engineering Thermodynamics)
+        </div>
+    </footer>
+
+    <!-- JavaScript Application Logic -->
+    <script>
+        const R_bar_cm3 = 83.1446; // bar * cm^3 / (mol * K)
+
+        // Table B.1 Smith, Van Ness & Abbott Pure Fluid Database
+        const fluidDB = {
+            'co2':      { name: 'Carbon Dioxide (CO₂)', tc: 304.2, pc: 73.83, omega: 0.224, zc: 0.274, vc: 94.0,  mw: 44.01,  polar: false },
+            'propane':  { name: 'Propane (C₃H₈)',       tc: 369.8, pc: 42.48, omega: 0.152, zc: 0.276, vc: 200.0, mw: 44.10,  polar: false },
+            'n-butane': { name: 'n-Butane (C₄H₁₀)',     tc: 425.1, pc: 37.96, omega: 0.200, zc: 0.274, vc: 255.0, mw: 58.12,  polar: false },
+            'methane':  { name: 'Methane (CH₄)',        tc: 190.6, pc: 45.99, omega: 0.012, zc: 0.286, vc: 98.6,  mw: 16.04,  polar: false },
+            'nitrogen': { name: 'Nitrogen (N₂)',        tc: 126.2, pc: 34.00, omega: 0.038, zc: 0.289, vc: 89.2,  mw: 28.01,  polar: false },
+            'water':    { name: 'Water (H₂O)',          tc: 647.1, pc: 220.55,omega: 0.345, zc: 0.229, vc: 55.9,  mw: 18.015, polar: true  },
+            'ammonia':  { name: 'Ammonia (NH₃)',        tc: 405.7, pc: 112.80,omega: 0.253, zc: 0.242, vc: 72.5,  mw: 17.03,  polar: true  }
+        };
+
+        // Exact Lee-Kesler Modified BWR Constants
+        const LK_SIMPLE = {
+            b1: 0.1181193, b2: 0.265728, b3: 0.154790, b4: 0.030323,
+            c1: 0.0236744, c2: 0.0186984, c3: 0.0,     c4: 0.042724,
+            d1: 0.155488e-4, d2: 0.623689e-4,
+            beta: 0.65392, gamma: 0.060167
+        };
+
+        const LK_REF = {
+            b1: 0.2026579, b2: 0.331511, b3: 0.027655, b4: 0.203488,
+            c1: 0.0313385, c2: 0.0503618, c3: 0.016901, c4: 0.041577,
+            d1: 0.48736e-4, d2: 0.0740336e-4,
+            beta: 1.226, gamma: 0.03754,
+            omega_r: 0.3978
+        };
+
+        let chartZPrInstance = null;
+        let chartPVInstance = null;
+        let solverUnlocked = false;
+        let lastSolverState = null;
+        const quizAnswers = {};
+
+        const theoryQuizQuestions = [
+            {
+                id: 'q1',
+                question: '1. What is the Compressibility Factor (Z) of an Ideal Gas?',
+                options: ['Z = 0', 'Z = 1.0', 'Z = 0.274', 'Z = Tr / Pr'],
+                correct: 1,
+                explanation: 'By definition, Z = PV / (RT). Because an ideal gas obeys PV = RT everywhere, Z is identically 1.0.'
+            },
+            {
+                id: 'q2',
+                question: '2. How are Reduced Temperature (Tr) and Reduced Pressure (Pr) defined?',
+                options: ['Tr = Tc / T, Pr = Pc / P', 'Tr = T − Tc, Pr = P − Pc', 'Tr = T / Tc, Pr = P / Pc', 'Tr = T × Tc, Pr = P × Pc'],
+                correct: 2,
+                explanation: 'Reduced properties normalize actual T and P by the fluid’s critical constants: Tr = T / Tc and Pr = P / Pc.'
+            },
+            {
+                id: 'q3',
+                question: '3. When is the Two-Term Virial Equation of State valid?',
+                options: ['For compressed liquids', 'At very high pressures near Pc', 'For low-to-moderate density gases (Vr ≥ 2.0)', 'Only for polar fluids like water'],
+                correct: 2,
+                explanation: 'A truncated two-term virial EOS captures pairwise molecular collisions and is accurate only when Vr ≥ 2.0.'
+            },
+            {
+                id: 'q4',
+                question: '4. When a Cubic EOS (like Peng–Robinson) gives 3 real roots below Tc, which root represents the liquid phase?',
+                options: ['The smallest root (Zl)', 'The middle root (Zmid)', 'The largest root (Zv)', 'The average of all three roots'],
+                correct: 0,
+                explanation: 'Since liquid has a much smaller molar volume than vapor at the same T and P, the smallest root Zl is the liquid and the largest root Zv is the vapor.'
+            },
+            {
+                id: 'q5',
+                question: '5. When should the Rackett Equation be used?',
+                options: ['For superheated gases above Tc', 'Strictly for subcritical liquids (Tr < 1)', 'For estimating ideal gas heat capacity', 'Only at critical pressure'],
+                correct: 1,
+                explanation: 'The Rackett correlation is an empirical formula specifically designed to calculate saturated molar volume for subcritical liquids (Tr < 1).'
+            },
+            {
+                id: 'q6',
+                question: '6. Why do standard corresponding-states correlations require a warning for polar fluids like Water (H₂O)?',
+                options: ['Water has zero critical pressure', 'Strong dipole attraction and hydrogen bonding are not captured by acentric factor alone', 'Water always obeys the Ideal Gas Law', 'Water cannot exist as a vapor'],
+                correct: 1,
+                explanation: 'Standard 3-parameter correlations (Tr, Pr, ω) were developed for non-polar hydrocarbons and omit permanent dipole and hydrogen-bonding association.'
+            }
+        ];
+
+        function startTheoryQuiz() {
+            const startCard = document.getElementById('quiz-start-card');
+            const activeWrapper = document.getElementById('quiz-active-wrapper');
+            if (startCard) startCard.classList.add('hidden');
+            if (activeWrapper) {
+                activeWrapper.classList.remove('hidden');
+                activeWrapper.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            }
+            renderQuiz();
+        }
+
+        function renderQuiz() {
+            const container = document.getElementById('quiz-container');
+            if (!container) return;
+            container.innerHTML = theoryQuizQuestions.map((q) => {
+                const chosen = quizAnswers[q.id];
+                const isAnswered = chosen !== undefined;
+                const isCorrect = chosen === q.correct;
+
+                const optionsHtml = q.options.map((opt, idx) => {
+                    let btnClass = 'bg-slate-900 border-slate-800 text-slate-300 hover:border-sky-500/50 hover:text-white';
+                    let badge = String.fromCharCode(65 + idx);
+                    if (isAnswered) {
+                        if (idx === q.correct) {
+                            btnClass = 'bg-emerald-500/15 border-emerald-500/50 text-emerald-300 font-semibold';
+                        } else if (idx === chosen) {
+                            btnClass = 'bg-rose-500/15 border-rose-500/50 text-rose-300';
+                        } else {
+                            btnClass = 'bg-slate-900/60 border-slate-800/80 text-slate-500';
+                        }
+                    }
+                    return `
+                        <button type="button" onclick="selectQuizOption('${q.id}', ${idx})" class="w-full text-left px-3 py-2 rounded-lg border transition flex items-center gap-2.5 ${btnClass}">
+                            <span class="mono-font text-[11px] font-bold px-2 py-0.5 rounded-md bg-purple-100/80 text-purple-900 border border-purple-300/60">${badge}</span>
+                            <span>${opt}</span>
+                        </button>
+                    `;
+                }).join('');
+
+                const feedbackHtml = isAnswered ? `
+                    <div class="mt-2 p-2.5 rounded-lg text-[11px] leading-relaxed ${isCorrect ? 'bg-emerald-500/10 text-emerald-300 border border-emerald-500/20' : 'bg-amber-500/10 text-amber-200 border border-amber-500/20'}">
+                        <strong>${isCorrect ? '<i class="fa-solid fa-check-circle mr-1"></i>Correct!' : '<i class="fa-solid fa-info-circle mr-1"></i>Explanation:'}</strong> ${q.explanation}
+                    </div>
+                ` : '';
+
+                return `
+                    <div class="bg-slate-950 p-4 rounded-xl border ${isAnswered ? (isCorrect ? 'border-emerald-500/30' : 'border-amber-500/30') : 'border-slate-800'} space-y-2.5 flex flex-col justify-between">
+                        <div class="space-y-2.5">
+                            <p class="font-bold text-white text-xs leading-snug">${q.question}</p>
+                            <div class="space-y-1.5">${optionsHtml}</div>
+                        </div>
+                        ${feedbackHtml}
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function selectQuizOption(qId, optionIdx) {
+            quizAnswers[qId] = optionIdx;
+            renderQuiz();
+            updateQuizProgress();
+        }
+
+        function updateQuizProgress() {
+            const total = theoryQuizQuestions.length;
+            const answeredCount = Object.keys(quizAnswers).length;
+            let score = 0;
+            theoryQuizQuestions.forEach(q => {
+                if (quizAnswers[q.id] === q.correct) score++;
+            });
+
+            document.getElementById('quiz-score-pill').innerText = `Score: ${score} / ${total}`;
+
+            if (answeredCount < total) {
+                document.getElementById('quiz-status-badge').innerHTML = `<i class="fa-solid fa-lock mr-1.5"></i> Solver Locked (${answeredCount}/${total} Answered)`;
+            } else {
+                solverUnlocked = true;
+                document.getElementById('quiz-status-badge').className = 'text-xs font-semibold px-3.5 py-2 rounded-xl bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 self-start sm:self-center';
+                document.getElementById('quiz-status-badge').innerHTML = `<i class="fa-solid fa-lock-open mr-1.5"></i> Unlocked (${score}/${total} Correct)`;
+
+                ['calculator', 'comparison', 'plots', 'challenges'].forEach(tab => {
+                    const btn = document.getElementById('nav-' + tab);
+                    if (btn) {
+                        btn.classList.remove('text-slate-500', 'cursor-not-allowed');
+                        btn.classList.add('text-slate-300', 'hover:text-white', 'hover:bg-slate-900');
+                        const lockIcon = btn.querySelector('.lock-icon');
+                        if (lockIcon) {
+                            lockIcon.classList.remove('fa-lock');
+                            if (tab === 'calculator') lockIcon.classList.add('fa-calculator');
+                            else if (tab === 'comparison') lockIcon.classList.add('fa-table-cells');
+                            else if (tab === 'plots') lockIcon.classList.add('fa-chart-line');
+                            else if (tab === 'challenges') lockIcon.classList.add('fa-shield-halved');
+                        }
+                    }
+                });
+
+                const banner = document.getElementById('unlock-banner');
+                banner.className = 'bg-emerald-950/30 border border-emerald-500/40 rounded-xl p-4 flex flex-col sm:flex-row items-center justify-between gap-4';
+                document.getElementById('unlock-icon-box').className = 'w-10 h-10 rounded-xl bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 flex items-center justify-center shrink-0';
+                document.getElementById('unlock-icon-box').innerHTML = '<i class="fa-solid fa-lock-open text-base"></i>';
+                document.getElementById('unlock-title').innerText = `Theory Check Complete (${score}/${total} Correct) — Solver Unlocked!`;
+                document.getElementById('unlock-desc').innerText = 'You now have full access to the Thermodynamic Property Solver, Comparison Table, Isotherm Plots, and AI Error Challenges.';
+
+                const launchBtn = document.getElementById('launch-solver-btn');
+                launchBtn.disabled = false;
+                launchBtn.className = 'bg-brand-600 hover:bg-brand-500 text-white cursor-pointer font-semibold text-xs py-3 px-6 rounded-xl shadow-lg transition flex items-center gap-2 whitespace-nowrap';
+                launchBtn.innerHTML = '<span>Open Thermodynamic Solver</span> <i class="fa-solid fa-arrow-right"></i>';
+
+                showToast(`All ${total} concept questions attempted (${score}/${total} correct)! Solver is now unlocked.`);
+            }
+        }
+
+        function launchUnlockedSolver() {
+            if (!solverUnlocked) {
+                showToast('Please attempt all 6 basic theory questions first to unlock the solver.', 'error');
+                return;
+            }
+            switchTab('calculator');
+        }
+
+        function showToast(msg, type = 'info') {
+            const toast = document.getElementById('toast');
+            const icon = document.getElementById('toast-icon');
+            const text = document.getElementById('toast-msg');
+            if (!toast || !icon || !text) return;
+
+            text.textContent = msg;
+            if (type === 'error') {
+                icon.innerHTML = '<i class="fa-solid fa-triangle-exclamation text-amber-400"></i>';
+                toast.className = 'fixed bottom-5 right-5 z-50 bg-slate-900 border border-amber-500/50 text-slate-100 px-4 py-3 rounded-xl shadow-2xl flex items-center gap-3 transition-all duration-300';
+            } else {
+                icon.innerHTML = '<i class="fa-solid fa-circle-check text-brand-400"></i>';
+                toast.className = 'fixed bottom-5 right-5 z-50 bg-slate-900 border border-brand-500/50 text-slate-100 px-4 py-3 rounded-xl shadow-2xl flex items-center gap-3 transition-all duration-300';
+            }
+            toast.classList.remove('hidden');
+            clearTimeout(window._toastTimer);
+            window._toastTimer = setTimeout(() => {
+                toast.classList.add('hidden');
+            }, 3500);
+        }
+
+        function switchTab(tabId) {
+            if (tabId !== 'lesson' && !solverUnlocked) {
+                showToast('Please complete the 6 basic theory questions in Step 1 before opening the solver.', 'error');
+                return;
+            }
+
+            document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
+            document.querySelectorAll('.tab-btn').forEach(btn => {
+                btn.classList.remove('bg-brand-600', 'text-white', 'shadow');
+                if (btn.id === 'nav-lesson' || solverUnlocked) {
+                    btn.classList.add('text-slate-300', 'hover:text-white', 'hover:bg-slate-900');
+                }
+            });
+
+            const targetTab = document.getElementById('tab-' + tabId);
+            if (targetTab) targetTab.classList.add('active');
+
+            const activeBtn = document.getElementById('nav-' + tabId);
+            if (activeBtn) {
+                activeBtn.classList.add('bg-brand-600', 'text-white', 'shadow');
+                activeBtn.classList.remove('text-slate-300', 'hover:text-white', 'hover:bg-slate-900');
+            }
+
+            const benchBar = document.getElementById('benchmark-bar');
+            if (benchBar) {
+                if (tabId === 'lesson') benchBar.classList.add('hidden');
+                else benchBar.classList.remove('hidden');
+            }
+
+            if (tabId === 'plots') updatePlots();
+            if (tabId === 'challenges') renderChallengeMissions();
+        }
+
+        function loadFluidData() {
+            const sel = document.getElementById('fluid-select').value;
+            const data = fluidDB[sel];
+            if (!data) return;
+            document.getElementById('tc').value = data.tc;
+            document.getElementById('pc').value = data.pc;
+            document.getElementById('omega').value = data.omega;
+            document.getElementById('zc').value = data.zc;
+            document.getElementById('mw').value = data.mw;
+            document.getElementById('is-polar').checked = data.polar;
+        }
+
+        function calculateOmega() {
+            const pc = parseFloat(document.getElementById('pc').value);
+            const psat = parseFloat(document.getElementById('psat-tr07').value);
+            if (!pc || !psat || psat <= 0 || psat >= pc) {
+                showToast('Enter a valid saturation pressure (0 < Psat < Pc) at Tr = 0.7.', 'error');
+                return;
+            }
+            const omegaEst = -1.0 - Math.log10(psat / pc);
+            document.getElementById('omega').value = omegaEst.toFixed(4);
+            showToast(`Estimated acentric factor ω = ${omegaEst.toFixed(4)} from Psat/Pc at Tr = 0.7.`);
+            runSolver();
+        }
+
+        function onUnitSystemChange() {
+            const unit = document.getElementById('unit-system').value;
+            const labelT = document.getElementById('label-t');
+            const labelP = document.getElementById('label-p');
+            if (unit === 'metric_mpa') {
+                labelT.innerHTML = 'Temperature, T (K)';
+                labelP.innerHTML = 'Pressure, P (MPa)';
+            } else if (unit === 'celsius') {
+                labelT.innerHTML = 'Temperature, T (°C)';
+                labelP.innerHTML = 'Pressure, P (bar)';
+            } else {
+                labelT.innerHTML = 'Temperature, T (K)';
+                labelP.innerHTML = 'Pressure, P (bar)';
+            }
+            runSolver();
+        }
+
+        function onSliderP(val) {
+            const unit = document.getElementById('unit-system').value;
+            const pBar = parseFloat(val);
+            document.getElementById('slider-p-val').textContent = `${pBar} bar`;
+            document.getElementById('input-p').value = unit === 'metric_mpa' ? (pBar / 10).toFixed(2) : pBar;
+            runSolver();
+        }
+
+        function getStandardTP() {
+            const unit = document.getElementById('unit-system').value;
+            let rawT = parseFloat(document.getElementById('input-t').value) || 350;
+            let rawP = parseFloat(document.getElementById('input-p').value) || 50;
+            let T_K = unit === 'celsius' ? rawT + 273.15 : rawT;
+            let P_bar = unit === 'metric_mpa' ? rawP * 10.0 : rawP;
+            return { T: Math.max(1, T_K), P: Math.max(0.001, P_bar) };
+        }
+
+        function setStandardTP(T_K, P_bar) {
+            const unit = document.getElementById('unit-system').value;
+            document.getElementById('input-t').value = unit === 'celsius' ? (T_K - 273.15).toFixed(2) : T_K;
+            document.getElementById('input-p').value = unit === 'metric_mpa' ? (P_bar / 10.0).toFixed(3) : P_bar;
+            const slider = document.getElementById('slider-p');
+            if (slider) {
+                slider.value = Math.min(300, Math.max(1, P_bar));
+                document.getElementById('slider-p-val').textContent = `${P_bar} bar`;
+            }
+            const sweepSlider = document.getElementById('plot-sweep-p');
+            if (sweepSlider) {
+                sweepSlider.value = Math.min(250, Math.max(1, P_bar));
+                document.getElementById('plot-sweep-p-val').textContent = `${P_bar} bar`;
+            }
+            const sweepTSlider = document.getElementById('plot-sweep-t');
+            if (sweepTSlider) {
+                sweepTSlider.value = Math.min(700, Math.max(150, T_K));
+                document.getElementById('plot-sweep-t-val').textContent = `${T_K} K`;
+            }
+        }
+
+        function onPlotSweepT(val) {
+            const tK = parseFloat(val);
+            document.getElementById('plot-sweep-t-val').textContent = `${tK} K`;
+            const unit = document.getElementById('unit-system').value;
+            document.getElementById('input-t').value = unit === 'celsius' ? (tK - 273.15).toFixed(2) : tK;
+            runSolver();
+        }
+
+        function onPlotSweepP(val) {
+            const pBar = parseFloat(val);
+            document.getElementById('plot-sweep-p-val').textContent = `${pBar} bar`;
+            const unit = document.getElementById('unit-system').value;
+            document.getElementById('input-p').value = unit === 'metric_mpa' ? (pBar / 10).toFixed(2) : pBar;
+            const mainSlider = document.getElementById('slider-p');
+            if (mainSlider) {
+                mainSlider.value = Math.min(300, Math.max(1, pBar));
+                document.getElementById('slider-p-val').textContent = `${pBar} bar`;
+            }
+            runSolver();
+        }
+
+        // Lee-Kesler Saturation Pressure Estimate (f0 + omega * f1)
+        function estimatePsatLK(Tr, omega, Pc) {
+            if (Tr >= 1.0) return Pc;
+            const lnPr0 = 5.92714 - 6.09648 / Tr - 1.28862 * Math.log(Tr) + 0.169347 * Math.pow(Tr, 6);
+            const lnPr1 = 15.2518 - 15.6875 / Tr - 13.4721 * Math.log(Tr) + 0.43577 * Math.pow(Tr, 6);
+            return Pc * Math.exp(lnPr0 + omega * lnPr1);
+        }
+
+        // Solve Modified BWR for Vr at given (Tr, Pr)
+        function solveBWRRoot(Tr, Pr, c, isLiquid) {
+            const B = c.b1 - c.b2 / Tr - c.b3 / (Tr * Tr) - c.b4 / (Tr * Tr * Tr);
+            const C = c.c1 - c.c2 / Tr + c.c3 / (Tr * Tr * Tr);
+            const D = c.d1 + c.d2 / Tr;
+            const Tr3 = Tr * Tr * Tr;
+
+            function f(Vr) {
+                const invV = 1.0 / Vr;
+                const invV2 = invV * invV;
+                const invV5 = invV2 * invV2 * invV;
+                const expTerm = Math.exp(-c.gamma * invV2);
+                const Z = 1.0 + B * invV + C * invV2 + D * invV5 +
+                          (c.c4 / Tr3) * invV2 * (c.beta + c.gamma * invV2) * expTerm;
+                return Z - (Pr * Vr) / Tr;
+            }
+
+            // Scan log-spaced Vr grid to bracket all roots cleanly
+            const roots = [];
+            const N = 400;
+            const vMin = 0.04;
+            const vMax = Math.max(50.0, (Tr / Math.max(Pr, 1e-4)) * 2.5);
+            const logMin = Math.log(vMin);
+            const logMax = Math.log(vMax);
+            let prevV = vMin;
+            let prevF = f(prevV);
+
+            for (let i = 1; i <= N; i++) {
+                const currV = Math.exp(logMin + (i / N) * (logMax - logMin));
+                const currF = f(currV);
+                if (prevF * currF <= 0) {
+                    let lo = prevV, hi = currV, flo = prevF;
+                    for (let iter = 0; iter < 60; iter++) {
+                        const mid = 0.5 * (lo + hi);
+                        const fmid = f(mid);
+                        if (Math.abs(fmid) < 1e-12) { lo = hi = mid; break; }
+                        if (flo * fmid <= 0) { hi = mid; }
+                        else { lo = mid; flo = fmid; }
+                    }
+                    roots.push(0.5 * (lo + hi));
+                }
+                prevV = currV;
+                prevF = currF;
+            }
+
+            let chosenVr;
+            if (roots.length === 0) {
+                // Fallback damped Newton from ideal or liquid guess
+                let Vr = isLiquid ? 0.12 : Math.max(0.5, Tr / Pr);
+                for (let iter = 0; iter < 80; iter++) {
+                    const eps = 1e-6 * Vr;
+                    const fv = f(Vr);
+                    const df = (f(Vr + eps) - f(Vr - eps)) / (2 * eps);
+                    if (Math.abs(df) < 1e-14) break;
+                    const step = fv / df;
+                    Vr = Math.max(0.03, Vr - 0.5 * step);
+                    if (Math.abs(step) < 1e-10) break;
+                }
+                chosenVr = Vr;
+            } else {
+                chosenVr = isLiquid ? roots[0] : roots[roots.length - 1];
+            }
+
+            const Z = (Pr * chosenVr) / Tr;
+
+            // Analytical Lee-Kesler Departure Properties (HR/RT, SR/R, ln(phi))
+            const invV = 1.0 / chosenVr;
+            const invV2 = invV * invV;
+            const invV5 = invV2 * invV2 * invV;
+            const expTerm = Math.exp(-c.gamma * invV2);
+
+            const E = (c.c4 / (2.0 * Tr3 * c.gamma)) * (c.beta + 1.0 - (c.beta + 1.0 + c.gamma * invV2) * expTerm);
+            const HR_RT = Tr * (
+                Z - 1.0
+                - (c.b2 + 2.0 * c.b3 / Tr + 3.0 * c.b4 / (Tr * Tr)) * invV / Tr
+                - (c.c2 - 3.0 * c.c3 / (Tr * Tr)) * invV2 / (2.0 * Tr)
+                + c.d2 * invV5 / (5.0 * Tr)
+                + 3.0 * E
+            );
+            const SR_R = Math.log(Z)
+                - (c.b1 + c.b3 / (Tr * Tr) + 2.0 * c.b4 / Tr3) * invV
+                - (c.c1 - 2.0 * c.c3 / Tr3) * invV2 / 2.0
+                - c.d1 * invV5 / 5.0
+                + 2.0 * E;
+            const lnPhi = HR_RT - SR_R;
+
+            return { Vr: chosenVr, Z, HR_RT, SR_R, lnPhi };
+        }
+
+        function solveLeeKesler(Tr, Pr, omega, isLiquid) {
+            const simple = solveBWRRoot(Tr, Pr, LK_SIMPLE, isLiquid);
+            const ref = solveBWRRoot(Tr, Pr, LK_REF, isLiquid);
+            const Z0 = simple.Z;
+            const Z1 = (ref.Z - Z0) / LK_REF.omega_r;
+            const Z = Z0 + omega * Z1;
+
+            const HR0 = simple.HR_RT;
+            const HR1 = (ref.HR_RT - HR0) / LK_REF.omega_r;
+            const HR_RT = HR0 + omega * HR1;
+
+            const SR0 = simple.SR_R;
+            const SR1 = (ref.SR_R - SR0) / LK_REF.omega_r;
+            const SR_R = SR0 + omega * SR1;
+
+            const lnPhi0 = simple.lnPhi;
+            const lnPhi1 = (ref.lnPhi - lnPhi0) / LK_REF.omega_r;
+            const lnPhi = lnPhi0 + omega * lnPhi1;
+            const phi = Math.exp(lnPhi);
+
+            return { Z0, Z1, Z, Vr0: simple.Vr, VrRef: ref.Vr, HR_RT, SR_R, lnPhi, phi };
+        }
+
+        // Two-Term Pitzer-Abbott Virial Correlation
+        function solveVirial(Tr, Pr, omega) {
+            const B0 = 0.083 - 0.422 / Math.pow(Tr, 1.6);
+            const B1 = 0.139 - 0.172 / Math.pow(Tr, 4.2);
+            const Bhat = B0 + omega * B1;
+            const Z = 1.0 + Bhat * (Pr / Tr);
+            return { Z, Bhat, B0, B1 };
+        }
+
+        // Peng-Robinson Cubic EOS with Exact Cardano Root Solver & Fugacity
+        function solvePengRobinson(T, P, Tc, Pc, omega) {
+            const Tr = T / Tc;
+            const Pr = P / Pc;
+            const kappa = 0.37464 + 1.54226 * omega - 0.26992 * omega * omega;
+            const alpha = Math.pow(1.0 + kappa * (1.0 - Math.sqrt(Tr)), 2);
+            const a = 0.45724 * (R_bar_cm3 * R_bar_cm3 * Tc * Tc / Pc) * alpha;
+            const b = 0.07780 * (R_bar_cm3 * Tc / Pc);
+
+            const A = (a * P) / (R_bar_cm3 * R_bar_cm3 * T * T);
+            const B = (b * P) / (R_bar_cm3 * T);
+
+            // Z^3 - (1 - B)*Z^2 + (A - 3B^2 - 2B)*Z - (AB - B^2 - B^3) = 0
+            const c2 = -(1.0 - B);
+            const c1 = A - 3.0 * B * B - 2.0 * B;
+            const c0 = -(A * B - B * B - B * B * B);
+
+            // Depressed cubic t^3 + p*t + q = 0 where Z = t - c2/3
+            const p = c1 - (c2 * c2) / 3.0;
+            const q = (2.0 * c2 * c2 * c2) / 27.0 - (c2 * c1) / 3.0 + c0;
+            const disc = (q * q) / 4.0 + (p * p * p) / 27.0;
+
+            let roots = [];
+            if (disc > 1e-14) {
+                const sqrtD = Math.sqrt(disc);
+                const u = Math.cbrt(-q / 2.0 + sqrtD);
+                const v = Math.cbrt(-q / 2.0 - sqrtD);
+                roots = [u + v - c2 / 3.0];
+            } else {
+                const r = Math.sqrt(Math.max(0, -(p * p * p) / 27.0));
+                const phi = r === 0 ? 0 : Math.acos(Math.min(1, Math.max(-1, -q / (2.0 * r))));
+                const twoSqrt = 2.0 * Math.sqrt(Math.max(0, -p / 3.0));
+                const r1 = twoSqrt * Math.cos(phi / 3.0) - c2 / 3.0;
+                const r2 = twoSqrt * Math.cos((phi + 2.0 * Math.PI) / 3.0) - c2 / 3.0;
+                const r3 = twoSqrt * Math.cos((phi + 4.0 * Math.PI) / 3.0) - c2 / 3.0;
+                roots = [r1, r2, r3].filter(z => z > B).sort((x, y) => x - y);
+            }
+
+            if (roots.length === 0) roots = [Math.max(B + 1e-5, 0.05)];
+
+            function lnPhi(Z) {
+                if (Z <= B) return Infinity;
+                const sqrt2 = Math.SQRT2;
+                const term1 = Z - 1.0 - Math.log(Z - B);
+                const term2 = (A / (2.0 * sqrt2 * B)) * Math.log((Z + (1.0 + sqrt2) * B) / (Z + (1.0 - sqrt2) * B));
+                return term1 - term2;
+            }
+
+            const Zl = roots[0];
+            const Zv = roots[roots.length - 1];
+            const lnPhiL = lnPhi(Zl);
+            const lnPhiV = lnPhi(Zv);
+
+            // Analytical Peng-Robinson Residual Enthalpy (HR/RT) and Residual Entropy (SR/R)
+            // da/dT = -a * kappa / sqrt(T * Tc * alpha)
+            const dadT = -a * kappa / Math.sqrt(T * Tc * alpha);
+            const termLogPR = (1.0 / (2.0 * Math.SQRT2 * b * R_bar_cm3 * T));
+
+            function computePRDepartures(Zval, lnPhiVal) {
+                const logRatio = Math.log((Zval + (1.0 + Math.SQRT2) * B) / (Zval + (1.0 - Math.SQRT2) * B));
+                const HR_RT = Zval - 1.0 + (T * dadT - a) * termLogPR * logRatio;
+                const SR_R = Math.log(Zval - B) + (T * dadT) * termLogPR * logRatio;
+                const phi = Math.exp(lnPhiVal);
+                return { HR_RT, SR_R, lnPhi: lnPhiVal, phi, fugacity: phi * P };
+            }
+
+            const depL = computePRDepartures(Zl, lnPhiL);
+            const depV = computePRDepartures(Zv, lnPhiV);
+
+            return { roots, Zl, Zv, lnPhiL, lnPhiV, depL, depV, a, b, A, B };
+        }
+
+        // Rackett Liquid Molar Volume Correlation
+        function solveRackett(Tr, Tc, Pc, Zc) {
+            if (Tr >= 1.0) return null;
+            const Vc = (Zc * R_bar_cm3 * Tc) / Pc;
+            const Vsat = Vc * Math.pow(Zc, Math.pow(1.0 - Tr, 2.0 / 7.0));
+            return Vsat;
+        }
+
+        function runSolver() {
+            const Tc = parseFloat(document.getElementById('tc').value) || 304.2;
+            const Pc = parseFloat(document.getElementById('pc').value) || 73.83;
+            const omega = parseFloat(document.getElementById('omega').value) || 0.224;
+            const Zc = parseFloat(document.getElementById('zc').value) || 0.274;
+            const MW = parseFloat(document.getElementById('mw').value) || 44.01;
+            const isPolar = document.getElementById('is-polar').checked;
+            const { T, P } = getStandardTP();
+
+            const Tr = T / Tc;
+            const Pr = P / Pc;
+            const Psat = estimatePsatLK(Tr, omega, Pc);
+
+            // Phase classification
+            let phase = 'Superheated Gas';
+            let isLiquid = false;
+            if (Tr >= 1.0 && Pr >= 1.0) {
+                phase = 'Supercritical Fluid';
+            } else if (Tr >= 1.0) {
+                phase = 'Superheated Gas (T > Tc)';
+            } else if (Math.abs(P - Psat) / Psat < 0.005) {
+                phase = 'Two-Phase Saturation';
+            } else if (P > Psat) {
+                phase = 'Compressed Liquid';
+                isLiquid = true;
+            } else {
+                phase = 'Subcritical Vapor';
+            }
+
+            // Compute models
+            const Z_ideal = 1.0;
+            const V_ideal = (Z_ideal * R_bar_cm3 * T) / P;
+            const rho_ideal = MW / V_ideal;
+
+            const virial = solveVirial(Tr, Pr, omega);
+            const V_virial = (virial.Z * R_bar_cm3 * T) / P;
+            const rho_virial = MW / V_virial;
+
+            const lk = solveLeeKesler(Tr, Pr, omega, isLiquid);
+            const V_lk = (lk.Z * R_bar_cm3 * T) / P;
+            const rho_lk = MW / V_lk;
+
+            const prRes = solvePengRobinson(T, P, Tc, Pc, omega);
+            let Z_pr = isLiquid ? prRes.Zl : prRes.Zv;
+            let prDep = isLiquid ? prRes.depL : prRes.depV;
+            if (prRes.roots.length === 3 && !isLiquid && phase === 'Two-Phase Saturation') {
+                const pickLiq = prRes.lnPhiL < prRes.lnPhiV;
+                Z_pr = pickLiq ? prRes.Zl : prRes.Zv;
+                prDep = pickLiq ? prRes.depL : prRes.depV;
+            }
+            const V_pr = (Z_pr * R_bar_cm3 * T) / P;
+            const rho_pr = MW / V_pr;
+
+            const V_rackett = solveRackett(Tr, Tc, Pc, Zc);
+            const Z_rackett = V_rackett ? (P * V_rackett) / (R_bar_cm3 * T) : null;
+            const rho_rackett = V_rackett ? MW / V_rackett : null;
+
+            // Recommended primary Z
+            const Z_rec = isLiquid ? Z_pr : lk.Z;
+            const Vr = (Z_rec * Tr) / Pr;
+
+            // Update top metrics
+            document.getElementById('res-tr').textContent = Tr.toFixed(3);
+            document.getElementById('res-pr').textContent = Pr.toFixed(3);
+            document.getElementById('res-vr').textContent = Vr.toFixed(3);
+            document.getElementById('res-psat').textContent = Tr >= 1.0 ? 'N/A (T > Tc)' : `${Psat.toFixed(2)} bar`;
+            document.getElementById('res-z-primary').textContent = Z_rec.toFixed(4);
+
+            const phaseBadge = document.getElementById('badge-phase');
+            phaseBadge.textContent = phase;
+            if (isLiquid) {
+                phaseBadge.className = 'text-xs px-3 py-1 rounded-full font-semibold bg-emerald-500/20 text-emerald-400 border border-emerald-500/30';
+            } else if (Tr >= 1.0 && Pr >= 1.0) {
+                phaseBadge.className = 'text-xs px-3 py-1 rounded-full font-semibold bg-purple-500/20 text-purple-400 border border-purple-500/30';
+            } else {
+                phaseBadge.className = 'text-xs px-3 py-1 rounded-full font-semibold bg-sky-500/20 text-sky-400 border border-sky-500/30';
+            }
+
+            // State-specific Thermodynamic Intelligence & Accountability
+            const warnings = [];
+            if (isPolar) {
+                warnings.push(`<span class="text-amber-300 font-semibold"><i class="fa-solid fa-triangle-exclamation mr-1"></i>Polarity Accountability Warning:</span> Selected fluid is strongly polar / hydrogen-bonding. Standard 3-parameter corresponding states (Lee–Kesler) and standard Peng–Robinson α(T) functions do not capture permanent dipole association without polar mixing rules or association terms (e.g., CPA / SAFT).`);
+            }
+            if (isLiquid) {
+                warnings.push(`<span class="text-rose-400 font-semibold">Out of Range:</span> Ideal Gas (Z = 1) and Two-Term Virial EOS are invalid for compressed liquids (V<sub>r</sub> = ${Vr.toFixed(3)} &lt; 2.0).`);
+            } else {
+                if (Math.abs(Z_rec - 1.0) > 0.05) {
+                    const pctErr = (Math.abs(1.0 - Z_rec) / Z_rec) * 100;
+                    warnings.push(`<span class="text-rose-400 font-semibold">Ideal Gas Violation:</span> |Z &minus; 1| = ${Math.abs(Z_rec - 1.0).toFixed(3)} &gt; 0.05 (${pctErr.toFixed(1)}% volume error if ideal gas is assumed).`);
+                }
+                if (Vr < 2.0) {
+                    warnings.push(`<span class="text-amber-400 font-semibold">Virial Range Limit:</span> Reduced volume V<sub>r</sub> = ${Vr.toFixed(3)} &lt; 2.0. Two-term virial truncation omits 3-body interactions and is outside its recommended range.`);
+                }
+                warnings.push(`<span class="text-slate-400 font-semibold">Rackett Status:</span> ${Tr >= 1.0 ? 'Not applicable (T ≥ Tc)' : 'Not applicable (vapour phase)'}.`);
+            }
+
+            const recMethod = isLiquid
+                ? `<strong>Peng–Robinson Cubic EOS (Liquid Root Z<sub>l</sub> = ${Z_pr.toFixed(4)})</strong> and <strong>Rackett Liquid Correlation (V<sub>sat</sub> = ${V_rackett.toFixed(1)} cm³/mol)</strong>`
+                : `<strong>Lee–Kesler Modified BWR (Z = ${lk.Z.toFixed(4)})</strong> and <strong>Peng–Robinson Cubic EOS (Z = ${Z_pr.toFixed(4)})</strong>`;
+
+            document.getElementById('recommendation-text').innerHTML = `
+                <p><strong>State Assessment:</strong> At <span class="mono-font text-sky-300">T<sub>r</sub> = ${Tr.toFixed(3)}</span>, <span class="mono-font text-sky-300">P<sub>r</sub> = ${Pr.toFixed(3)}</span>, and <span class="mono-font text-sky-300">V<sub>r</sub> = ${Vr.toFixed(3)}</span>, the fluid is in the <strong>${phase}</strong> regime. Recommended method: ${recMethod}.</p>
+                <div class="space-y-1 pt-1 border-t border-slate-800/80">${warnings.map(w => `<p>${w}</p>`).join('')}</div>
+            `;
+
+            // Peng-Robinson Cubic Roots Card
+            let cubicHtml = '';
+            if (prRes.roots.length === 3) {
+                cubicHtml = `
+                    <div class="p-2.5 bg-slate-950 rounded-xl border border-slate-800 space-y-1.5">
+                        <div class="flex justify-between">
+                            <span class="text-emerald-400 font-semibold">Liquid Root (Z<sub>l</sub>):</span>
+                            <span class="mono-font font-bold text-white">${prRes.Zl.toFixed(4)}</span>
+                        </div>
+                        <div class="flex justify-between">
+                            <span class="text-slate-500">Unstable Middle Root (discarded):</span>
+                            <span class="mono-font text-slate-500">${prRes.roots[1].toFixed(4)}</span>
+                        </div>
+                        <div class="flex justify-between">
+                            <span class="text-sky-400 font-semibold">Vapor Root (Z<sub>v</sub>):</span>
+                            <span class="mono-font font-bold text-white">${prRes.Zv.toFixed(4)}</span>
+                        </div>
+                        <p class="text-[11px] text-slate-400 pt-1 border-t border-slate-800">Selected <strong>${isLiquid ? 'Z<sub>l</sub> (Liquid)' : 'Z<sub>v</sub> (Vapor)'}</strong> based on phase stability (ln &phi;<sub>l</sub> = ${prRes.lnPhiL.toFixed(3)}, ln &phi;<sub>v</sub> = ${prRes.lnPhiV.toFixed(3)}).</p>
+                    </div>
+                `;
+            } else {
+                cubicHtml = `
+                    <div class="p-2.5 bg-slate-950 rounded-xl border border-slate-800 space-y-1.5">
+                        <div class="flex justify-between">
+                            <span class="text-brand-400 font-semibold">Single Real Root (Z):</span>
+                            <span class="mono-font font-bold text-white">${prRes.roots[0].toFixed(4)}</span>
+                        </div>
+                        <p class="text-[11px] text-slate-400">Outside the two-phase envelope (single continuous phase). Molar volume V = ${V_pr.toFixed(1)} cm³/mol.</p>
+                    </div>
+                `;
+            }
+            document.getElementById('cubic-roots-box').innerHTML = cubicHtml;
+
+            // Lee-Kesler Card
+            document.getElementById('pitzer-box').innerHTML = `
+                <div class="p-2.5 bg-slate-950 rounded-xl border border-slate-800 space-y-1.5">
+                    <div class="flex justify-between">
+                        <span class="text-slate-400">Simple Fluid (Z<sup>(0)</sup>):</span>
+                        <span class="mono-font font-semibold text-white">${lk.Z0.toFixed(4)}</span>
+                    </div>
+                    <div class="flex justify-between">
+                        <span class="text-slate-400">Departure Term (Z<sup>(1)</sup>):</span>
+                        <span class="mono-font font-semibold text-white">${lk.Z1.toFixed(4)}</span>
+                    </div>
+                    <div class="flex justify-between pt-1 border-t border-slate-800">
+                        <span class="text-sky-400 font-semibold">Z = Z<sup>(0)</sup> + &omega;Z<sup>(1)</sup>:</span>
+                        <span class="mono-font font-bold text-sky-300">${lk.Z.toFixed(4)}</span>
+                    </div>
+                </div>
+            `;
+
+            // Residual & Departure Properties Card (R = 8.31446 J/(mol*K))
+            const R_J = 8.31446;
+            const HR_PR_kJ = (prDep.HR_RT * R_J * T) / 1000.0;
+            const SR_PR_J = prDep.SR_R * R_J;
+            const HR_LK_kJ = (lk.HR_RT * R_J * T) / 1000.0;
+            const SR_LK_J = lk.SR_R * R_J;
+            const f_LK = lk.phi * P;
+
+            document.getElementById('residual-box').innerHTML = `
+                <div class="p-3 bg-slate-950 rounded-xl border border-slate-800 space-y-1.5">
+                    <div class="flex justify-between items-center border-b border-slate-800 pb-1.5 mb-1">
+                        <span class="font-bold text-brand-400">Peng–Robinson EOS (${isLiquid ? 'Liquid' : 'Vapor'})</span>
+                        <span class="text-[10px] font-mono text-slate-400">Analytical Cubic</span>
+                    </div>
+                    <div class="flex justify-between">
+                        <span class="text-slate-400">Residual Enthalpy (H<sup>R</sup> / RT):</span>
+                        <span class="mono-font font-semibold text-white">${prDep.HR_RT.toFixed(4)} <span class="text-slate-400 font-normal">(${HR_PR_kJ.toFixed(2)} kJ/mol)</span></span>
+                    </div>
+                    <div class="flex justify-between">
+                        <span class="text-slate-400">Residual Entropy (S<sup>R</sup> / R):</span>
+                        <span class="mono-font font-semibold text-white">${prDep.SR_R.toFixed(4)} <span class="text-slate-400 font-normal">(${SR_PR_J.toFixed(2)} J/mol&middot;K)</span></span>
+                    </div>
+                    <div class="flex justify-between pt-1 border-t border-slate-800">
+                        <span class="text-purple-300 font-semibold">Fugacity Coeff (&phi;) &amp; Fugacity (f):</span>
+                        <span class="mono-font font-bold text-purple-300">&phi; = ${prDep.phi.toFixed(4)} &bull; f = ${prDep.fugacity.toFixed(2)} bar</span>
+                    </div>
+                </div>
+                <div class="p-3 bg-slate-950 rounded-xl border border-slate-800 space-y-1.5">
+                    <div class="flex justify-between items-center border-b border-slate-800 pb-1.5 mb-1">
+                        <span class="font-bold text-sky-400">Lee–Kesler Generalized BWR</span>
+                        <span class="text-[10px] font-mono text-slate-400">Corresponding States</span>
+                    </div>
+                    <div class="flex justify-between">
+                        <span class="text-slate-400">Residual Enthalpy (H<sup>R</sup> / RT):</span>
+                        <span class="mono-font font-semibold text-white">${lk.HR_RT.toFixed(4)} <span class="text-slate-400 font-normal">(${HR_LK_kJ.toFixed(2)} kJ/mol)</span></span>
+                    </div>
+                    <div class="flex justify-between">
+                        <span class="text-slate-400">Residual Entropy (S<sup>R</sup> / R):</span>
+                        <span class="mono-font font-semibold text-white">${lk.SR_R.toFixed(4)} <span class="text-slate-400 font-normal">(${SR_LK_J.toFixed(2)} J/mol&middot;K)</span></span>
+                    </div>
+                    <div class="flex justify-between pt-1 border-t border-slate-800">
+                        <span class="text-sky-300 font-semibold">Fugacity Coeff (&phi;) &amp; Fugacity (f):</span>
+                        <span class="mono-font font-bold text-sky-300">&phi; = ${lk.phi.toFixed(4)} &bull; f = ${f_LK.toFixed(2)} bar</span>
+                    </div>
+                </div>
+            `;
+            // Rackett display formatting per rules
+            let rackettZText = '';
+            let rackettVText = '';
+            let rackettRhoText = '';
+            let rackettStatusHtml = '';
+            let rackettRowClass = '';
+
+            if (Tr >= 1.0) {
+                rackettZText = 'Not applicable (T > Tc)';
+                rackettVText = '—';
+                rackettRhoText = '—';
+                rackettStatusHtml = '<span class="text-slate-400">Disabled above T<sub>c</sub></span>';
+            } else if (!isLiquid) {
+                rackettZText = 'Not applicable (vapour)';
+                rackettVText = '—';
+                rackettRhoText = '—';
+                rackettStatusHtml = '<span class="text-slate-400">Liquid-only correlation</span>';
+            } else {
+                rackettZText = Z_rackett.toFixed(4);
+                rackettVText = V_rackett.toFixed(1);
+                rackettRhoText = rho_rackett.toFixed(4);
+                rackettStatusHtml = '<span class="text-emerald-400 font-semibold"><i class="fa-solid fa-check mr-1"></i>Valid Saturated Liquid</span>';
+                rackettRowClass = 'bg-emerald-500/10 text-emerald-300';
+            }
+
+            const rows = [
+                {
+                    name: 'Ideal Gas Law',
+                    z: Z_ideal.toFixed(4),
+                    v: V_ideal.toFixed(1),
+                    rho: rho_ideal.toFixed(4),
+                    status: (isLiquid || Math.abs(Z_rec - 1) > 0.05)
+                        ? '<span class="text-rose-400"><i class="fa-solid fa-xmark mr-1"></i>Invalid (|Z − 1| > 0.05)</span>'
+                        : '<span class="text-emerald-400"><i class="fa-solid fa-check mr-1"></i>Valid Low-P Limit</span>',
+                    rowClass: ''
+                },
+                {
+                    name: 'Two-Term Virial EOS',
+                    z: virial.Z.toFixed(4),
+                    v: V_virial.toFixed(1),
+                    rho: rho_virial.toFixed(4),
+                    status: (isLiquid || Vr < 2.0)
+                        ? `<span class="text-amber-400"><i class="fa-solid fa-triangle-exclamation mr-1"></i>Out of Range (V<sub>r</sub> = ${Vr.toFixed(2)} &lt; 2)</span>`
+                        : '<span class="text-emerald-400"><i class="fa-solid fa-check mr-1"></i>Valid (V<sub>r</sub> ≥ 2.0)</span>',
+                    rowClass: ''
+                },
+                {
+                    name: 'Lee–Kesler (Modified BWR)',
+                    z: lk.Z.toFixed(4),
+                    v: V_lk.toFixed(1),
+                    rho: rho_lk.toFixed(4),
+                    status: isPolar
+                        ? '<span class="text-amber-400"><i class="fa-solid fa-triangle-exclamation mr-1"></i>Polar Caution</span>'
+                        : '<span class="text-sky-400 font-semibold"><i class="fa-solid fa-star mr-1"></i>High Accuracy</span>',
+                    rowClass: ''
+                },
+                {
+                    name: 'Peng–Robinson Cubic EOS',
+                    z: Z_pr.toFixed(4),
+                    v: V_pr.toFixed(1),
+                    rho: rho_pr.toFixed(4),
+                    status: isPolar
+                        ? '<span class="text-amber-400"><i class="fa-solid fa-triangle-exclamation mr-1"></i>Polar Caution</span>'
+                        : '<span class="text-brand-400 font-semibold"><i class="fa-solid fa-check mr-1"></i>Recommended EOS</span>',
+                    rowClass: ''
+                },
+                {
+                    name: 'Rackett Liquid Correlation',
+                    z: rackettZText,
+                    v: rackettVText,
+                    rho: rackettRhoText,
+                    status: rackettStatusHtml,
+                    rowClass: rackettRowClass
+                }
+            ];
+
+            const tbodyQuick = document.getElementById('quick-results-body');
+            const tbodyFull = document.getElementById('full-comparison-body');
+
+            const buildTableHtml = (list) => list.map(r => `
+                <tr class="${r.rowClass}">
+                    <td class="p-2.5 font-semibold text-white">${r.name}</td>
+                    <td class="p-2.5 mono-font">${r.z}</td>
+                    <td class="p-2.5 mono-font">${r.v}</td>
+                    <td class="p-2.5 mono-font">${r.rho}</td>
+                    <td class="p-2.5">${r.status}</td>
+                </tr>
+            `).join('');
+
+            if (tbodyQuick) tbodyQuick.innerHTML = buildTableHtml(rows);
+            if (tbodyFull) tbodyFull.innerHTML = buildTableHtml(rows);
+
+            lastSolverState = { Tc, Pc, omega, Zc, MW, isPolar, T, P, Tr, Pr, Vr, Psat, phase, Z_rec, V_lk, V_pr, lk, virial, prRes, prDep };
+
+            const sweepSlider = document.getElementById('plot-sweep-p');
+            const sweepLabel = document.getElementById('plot-sweep-p-val');
+            if (sweepSlider && sweepLabel) {
+                sweepSlider.value = Math.min(250, Math.max(1, P));
+                sweepLabel.textContent = `${P.toFixed(1).replace(/\.0$/, '')} bar`;
+            }
+            const sweepTSlider = document.getElementById('plot-sweep-t');
+            const sweepTLabel = document.getElementById('plot-sweep-t-val');
+            if (sweepTSlider && sweepTLabel) {
+                sweepTSlider.value = Math.min(700, Math.max(150, T));
+                sweepTLabel.textContent = `${T.toFixed(1).replace(/\.0$/, '')} K`;
+            }
+
+            syncChallengeTelemetry();
+
+            if (document.getElementById('tab-plots').classList.contains('active')) {
+                updatePlots();
+            }
+            updateMolecularChamberState();
+        }
+
+        // Interactive "Be the Thermodynamic Engineer" Challenge Missions
+        const challengeMissions = [
+            {
+                id: 1,
+                title: 'Mission 1: High-Pressure Ideal Gas Violation',
+                aiMistake: 'Junior AI assumed Ideal Gas (Z = 1.000) for CO₂ at 320 K and 100 bar, predicting V = 266.1 cm³/mol (>170% error).',
+                options: [
+                    'Keep Z = 1.0 because 320 K is above Tc (304.2 K).',
+                    'At Pr = 1.35 and Vr = 0.29 < 2, strong intermolecular attraction drops Z to ~0.37; use Lee–Kesler or Peng–Robinson.',
+                    'Use the Rackett liquid equation above the critical temperature.'
+                ],
+                correctOpt: 1,
+                fluid: 'co2',
+                T: 320.0,
+                P: 100.0,
+                polar: false,
+                targetZ: 0.3694,
+                requirePolarCheck: false
+            },
+            {
+                id: 2,
+                title: 'Mission 2: Virial EOS Applied to Compressed Liquid',
+                aiMistake: 'Junior AI applied the Two-Term Virial equation to Propane at 350 K and 50 bar, reporting an unphysical gas-like Z = 0.693.',
+                options: [
+                    'Truncated two-term virial is invalid for liquids (P > Psat, Vr < 2); switch to Peng–Robinson liquid root (Zl ≈ 0.188).',
+                    'Increase the acentric factor ω to force the virial equation to match liquid density.',
+                    'Average the Ideal Gas and Virial compressibility factors.'
+                ],
+                correctOpt: 0,
+                fluid: 'propane',
+                T: 350.0,
+                P: 50.0,
+                polar: false,
+                targetZ: 0.1883,
+                requirePolarCheck: false
+            },
+            {
+                id: 3,
+                title: 'Mission 3: Cubic EOS Three-Root Selection Trap',
+                aiMistake: 'Junior AI picked the unstable middle root (Z ≈ 0.14) of Peng–Robinson for Propane at 300 K and 10 bar (just above Psat = 9.97 bar).',
+                options: [
+                    'Always pick the largest root Zv regardless of pressure.',
+                    'Discard the unstable middle root and select the liquid root Zl ≈ 0.036 since P > Psat.',
+                    'Take the arithmetic mean of all three Cardano roots.'
+                ],
+                correctOpt: 1,
+                fluid: 'propane',
+                T: 300.0,
+                P: 10.0,
+                polar: false,
+                targetZ: 0.0361,
+                requirePolarCheck: false
+            },
+            {
+                id: 4,
+                title: 'Mission 4: Near-Critical Instability (CO₂)',
+                aiMistake: 'Junior AI linearly interpolated Z = 0.90 for CO₂ right near its critical point (305 K, 74 bar), missing the steep drop in Z.',
+                options: [
+                    'At Tr ≈ 1.003 and Pr ≈ 1.002, isothermal compressibility spikes and Z drops sharply to ~0.28; evaluate with Lee–Kesler / PR.',
+                    'Ideal gas behavior holds accurately at the critical point.',
+                    'Use the Rackett equation because T > Tc.'
+                ],
+                correctOpt: 0,
+                fluid: 'co2',
+                T: 305.0,
+                P: 74.0,
+                polar: false,
+                targetZ: 0.282,
+                requirePolarCheck: false
+            },
+            {
+                id: 5,
+                title: 'Mission 5: Polar & Hydrogen-Bonding Accountability',
+                aiMistake: 'Junior AI treated Water (H₂O) at 500 K and 40 bar as a simple non-polar hydrocarbon without flagging hydrogen-bonding errors.',
+                options: [
+                    'Set ω = 0 so water behaves like methane.',
+                    'Enable Polar/H-Bonding accountability and verify vapor Z ≈ 0.873 while noting association limits of standard EOS.',
+                    'Use Ideal Gas Z = 1.0 for high-pressure steam.'
+                ],
+                correctOpt: 1,
+                fluid: 'water',
+                T: 500.0,
+                P: 40.0,
+                polar: true,
+                targetZ: 0.873,
+                requirePolarCheck: true
+            },
+            {
+                id: 6,
+                title: 'Mission 6: Liquid vs. Gas Correlation Gating',
+                aiMistake: 'Junior AI applied a gas-phase virial formula to subcritical liquid n-Butane at 300 K and 25 bar.',
+                options: [
+                    'Route compressed liquid n-Butane (P > Psat) to Peng–Robinson liquid root Zl ≈ 0.087 and cross-check with Rackett.',
+                    'Raise temperature artificially above Tc before computing liquid density.',
+                    'Use Ideal Gas Law because n-Butane is non-polar.'
+                ],
+                correctOpt: 0,
+                fluid: 'n-butane',
+                T: 300.0,
+                P: 25.0,
+                polar: false,
+                targetZ: 0.0868,
+                requirePolarCheck: false
+            },
+            {
+                id: 7,
+                title: 'Mission 7: High-Temperature Superheated Hydrocarbon',
+                aiMistake: 'Junior AI applied the Rackett liquid equation to superheated n-Butane vapor at 510 K and 25 bar.',
+                options: [
+                    'Rackett is invalid above Tc (Tr = 1.20 > 1); evaluate superheated gas with Lee–Kesler / PR (Z ≈ 0.873).',
+                    'Force Rackett to run by setting Zc = 1.0.',
+                    'Assume Z = 0.274 everywhere above Tc.'
+                ],
+                correctOpt: 0,
+                fluid: 'n-butane',
+                T: 510.0,
+                P: 25.0,
+                polar: false,
+                targetZ: 0.8726,
+                requirePolarCheck: false
+            }
+        ];
+
+        const missionDiagnosisChoice = {};
+        const missionVerified = {};
+
+        function syncChallengeTelemetry() {
+            if (!lastSolverState) return;
+            const selFluid = document.getElementById('fluid-select').value;
+            const fluidObj = fluidDB[selFluid];
+            const fluidName = fluidObj ? fluidObj.name.split(' ')[0] : 'Custom';
+            const telem = document.getElementById('challenge-live-telemetry');
+            if (telem) {
+                telem.textContent = `Fluid: ${fluidName} • T = ${lastSolverState.T.toFixed(1)} K • P = ${lastSolverState.P.toFixed(1)} bar • Phase: ${lastSolverState.phase} • Polar: ${lastSolverState.isPolar ? 'ON' : 'OFF'} • Computed Z = ${lastSolverState.Z_rec.toFixed(4)}`;
+            }
+            const qFluid = document.getElementById('challenge-quick-fluid');
+            const qT = document.getElementById('challenge-quick-t');
+            const qP = document.getElementById('challenge-quick-p');
+            const qPolar = document.getElementById('challenge-quick-polar');
+            if (qFluid && fluidDB[selFluid]) qFluid.value = selFluid;
+            if (qT) qT.value = lastSolverState.T.toFixed(1);
+            if (qP) qP.value = lastSolverState.P.toFixed(1);
+            if (qPolar) qPolar.checked = lastSolverState.isPolar;
+        }
+
+        function syncFromChallengeBar() {
+            const qFluid = document.getElementById('challenge-quick-fluid').value;
+            const qT = parseFloat(document.getElementById('challenge-quick-t').value) || 350;
+            const qP = parseFloat(document.getElementById('challenge-quick-p').value) || 50;
+            const qPolar = document.getElementById('challenge-quick-polar').checked;
+
+            const mainFluid = document.getElementById('fluid-select');
+            if (mainFluid.value !== qFluid) {
+                mainFluid.value = qFluid;
+                loadFluidData();
+            }
+            document.getElementById('is-polar').checked = qPolar;
+            setStandardTP(qT, qP);
+            runSolver();
+        }
+
+        function selectMissionDiagnosis(mId, optIdx) {
+            missionDiagnosisChoice[mId] = optIdx;
+            renderChallengeMissions();
+        }
+
+        function loadMissionPreset(mId) {
+            const m = challengeMissions.find(x => x.id === mId);
+            if (!m) return;
+            document.getElementById('fluid-select').value = m.fluid;
+            loadFluidData();
+            document.getElementById('is-polar').checked = m.polar;
+            setStandardTP(m.T, m.P);
+            runSolver();
+            showToast(`Loaded ${m.title} state into solver (${m.T} K, ${m.P} bar).`);
+        }
+
+        function verifyMissionSolver(mId) {
+            const m = challengeMissions.find(x => x.id === mId);
+            if (!m || !lastSolverState) return;
+            if (missionDiagnosisChoice[mId] !== m.correctOpt) {
+                showToast('Select the correct root-cause diagnosis in Step 1 before verifying!', 'error');
+                return;
+            }
+            const activeFluid = document.getElementById('fluid-select').value;
+            const tMatch = Math.abs(lastSolverState.T - m.T) <= 1.5;
+            const pMatch = Math.abs(lastSolverState.P - m.P) <= 1.0;
+            const relErr = Math.abs(lastSolverState.Z_rec - m.targetZ) / Math.max(0.01, m.targetZ);
+            const polarMatch = !m.requirePolarCheck || lastSolverState.isPolar === true;
+
+            if (activeFluid === m.fluid && tMatch && pMatch && relErr <= 0.025 && polarMatch) {
+                missionVerified[mId] = true;
+                showToast(`Verified! Mission ${m.id} passed (Z = ${lastSolverState.Z_rec.toFixed(4)}).`);
+                renderChallengeMissions();
+            } else {
+                let reason = 'Solver state does not match mission target yet.';
+                if (activeFluid !== m.fluid) reason = `Switch fluid to ${fluidDB[m.fluid].name}.`;
+                else if (!tMatch || !pMatch) reason = `Set state to T = ${m.T} K and P = ${m.P} bar.`;
+                else if (!polarMatch) reason = 'Enable the Polar / H-Bonding accountability checkbox.';
+                showToast(reason, 'error');
+            }
+        }
+
+        function renderChallengeMissions() {
+            const grid = document.getElementById('challenge-cards-grid');
+            if (!grid) return;
+
+            const verifiedCount = Object.keys(missionVerified).length;
+            const total = challengeMissions.length;
+            const pct = Math.round((verifiedCount / total) * 100);
+
+            const progText = document.getElementById('challenge-progress-text');
+            const progBar = document.getElementById('challenge-progress-bar');
+            const rankLbl = document.getElementById('challenge-rank-label');
+            if (progText) progText.textContent = `${verifiedCount} / ${total} Verified`;
+            if (progBar) progBar.style.width = `${pct}%`;
+            if (rankLbl) {
+                if (verifiedCount === 0) rankLbl.textContent = 'Rank: Junior Process Analyst';
+                else if (verifiedCount < 4) rankLbl.textContent = 'Rank: Thermodynamics Specialist';
+                else if (verifiedCount < total) rankLbl.textContent = 'Rank: Senior Phase Equilibrium Engineer';
+                else rankLbl.textContent = 'Rank: Master Chief Thermodynamicist';
+            }
+
+            grid.innerHTML = challengeMissions.map(m => {
+                const chosen = missionDiagnosisChoice[m.id];
+                const diagCorrect = chosen === m.correctOpt;
+                const isPassed = !!missionVerified[m.id];
+
+                const optsHtml = m.options.map((opt, idx) => {
+                    let cls = 'bg-slate-900 border-slate-800 text-slate-300 hover:border-amber-500/40';
+                    if (chosen !== undefined) {
+                        if (idx === m.correctOpt) cls = 'bg-emerald-500/15 border-emerald-500/50 text-emerald-300 font-semibold';
+                        else if (idx === chosen) cls = 'bg-rose-500/15 border-rose-500/50 text-rose-300';
+                    }
+                    return `
+                        <button type="button" onclick="selectMissionDiagnosis(${m.id}, ${idx})" class="w-full text-left px-3 py-2 rounded-lg border text-[11px] transition flex items-start gap-2 ${cls}">
+                            <span class="mono-font font-bold">${String.fromCharCode(65 + idx)}.</span>
+                            <span>${opt}</span>
+                        </button>
+                    `;
+                }).join('');
+
+                return `
+                    <div class="bg-slate-950 border ${isPassed ? 'border-emerald-500/50' : 'border-slate-800'} rounded-2xl p-4 space-y-3 flex flex-col justify-between">
+                        <div class="space-y-2.5">
+                            <div class="flex items-center justify-between gap-2">
+                                <h3 class="font-bold text-white text-sm">${m.title}</h3>
+                                ${isPassed
+                                    ? '<span class="text-[10px] font-bold uppercase px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40"><i class="fa-solid fa-award mr-1"></i>Verified Badge</span>'
+                                    : '<span class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-300 border border-amber-500/25">Target Z ≈ ' + m.targetZ.toFixed(3) + '</span>'}
+                            </div>
+                            <p class="text-xs text-rose-300/90 bg-rose-500/10 border border-rose-500/20 rounded-lg p-2.5 leading-relaxed">
+                                <strong>Naive AI Trap:</strong> ${m.aiMistake}
+                            </p>
+                            <div class="space-y-1.5">
+                                <span class="text-[11px] font-semibold text-slate-400 block">Step 1: Select the Engineering Diagnosis</span>
+                                ${optsHtml}
+                            </div>
+                        </div>
+                        <div class="pt-2 border-t border-slate-800/80 flex flex-wrap items-center justify-between gap-2">
+                            <button type="button" onclick="loadMissionPreset(${m.id})" class="text-xs bg-slate-900 hover:bg-slate-800 text-sky-300 px-3 py-1.5 rounded-lg border border-slate-700 transition font-medium">
+                                <i class="fa-solid fa-sliders mr-1"></i> Load State (${m.T} K, ${m.P} bar)
+                            </button>
+                            <button type="button" onclick="verifyMissionSolver(${m.id})" class="text-xs ${diagCorrect ? 'bg-brand-600 hover:bg-brand-500 text-white' : 'bg-slate-800 text-slate-400'} px-3.5 py-1.5 rounded-lg font-semibold transition">
+                                <i class="fa-solid fa-circle-check mr-1"></i> Verify Solver (±2%)
+                            </button>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function loadBenchmark(key) {
+            if (key === 'co2_350_50') {
+                document.getElementById('fluid-select').value = 'co2';
+                loadFluidData();
+                setStandardTP(350.0, 50.0);
+                showToast('Loaded Benchmark 1: CO₂ at 350 K, 50 bar (Expected LK Z = 0.8436).');
+            } else if (key === 'propane_350_50') {
+                document.getElementById('fluid-select').value = 'propane';
+                loadFluidData();
+                setStandardTP(350.0, 50.0);
+                showToast('Loaded Benchmark 2: Propane at 350 K, 50 bar (Compressed Liquid, PR Zl = 0.1883).');
+            } else if (key === 'butane_510_25') {
+                document.getElementById('fluid-select').value = 'n-butane';
+                loadFluidData();
+                setStandardTP(510.0, 25.0);
+                showToast('Loaded Benchmark 3: n-Butane at 510 K, 25 bar (Expected LK Z = 0.8726).');
+            }
+            runSolver();
+        }
+
+        function exportReport() {
+            if (!lastSolverState) return;
+            const s = lastSolverState;
+            const R_J = 8.31446;
+            const HR_PR_kJ = (s.prDep.HR_RT * R_J * s.T) / 1000.0;
+            const SR_PR_J = s.prDep.SR_R * R_J;
+            const lines = [
+                'THERMODYNAMIC PROPERTY SOLVER REPORT (Ch. 3 & Ch. 6 SVNA)',
+                '==========================================================',
+                `Fluid: ${document.getElementById('fluid-select').options[document.getElementById('fluid-select').selectedIndex].text}`,
+                `Critical Constants: Tc = ${s.Tc} K, Pc = ${s.Pc} bar, omega = ${s.omega}, Zc = ${s.Zc}`,
+                `Operating State: T = ${s.T.toFixed(2)} K (Tr = ${s.Tr.toFixed(4)}), P = ${s.P.toFixed(2)} bar (Pr = ${s.Pr.toFixed(4)})`,
+                `Detected Phase: ${s.phase} | Reduced Volume Vr = ${s.Vr.toFixed(4)}`,
+                `Polar / H-Bonding Flag: ${s.isPolar ? 'ACTIVE' : 'OFF'}`,
+                '',
+                'VOLUMETRIC PREDICTIONS:',
+                `  Recommended Z: ${s.Z_rec.toFixed(4)}`,
+                `  Lee-Kesler BWR: Z = ${s.lk.Z.toFixed(4)}, V = ${s.V_lk.toFixed(2)} cm3/mol`,
+                `  Peng-Robinson EOS: Z = ${(s.phase === 'Compressed Liquid' ? s.prRes.Zl : s.prRes.Zv).toFixed(4)}, V = ${s.V_pr.toFixed(2)} cm3/mol`,
+                `  Two-Term Virial: Z = ${s.virial.Z.toFixed(4)} (${s.Vr >= 2.0 ? 'Valid' : 'Out of Range Vr < 2'})`,
+                '',
+                'RESIDUAL & DEPARTURE PROPERTIES (Peng-Robinson):',
+                `  H^R / RT = ${s.prDep.HR_RT.toFixed(4)} (${HR_PR_kJ.toFixed(2)} kJ/mol)`,
+                `  S^R / R  = ${s.prDep.SR_R.toFixed(4)} (${SR_PR_J.toFixed(2)} J/mol*K)`,
+                `  Fugacity Coefficient (phi) = ${s.prDep.phi.toFixed(4)}, Fugacity (f) = ${s.prDep.fugacity.toFixed(2)} bar`
+            ].join('\n');
+
+            const blob = new Blob([lines], { type: 'text/plain;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `thermo_report_${s.T.toFixed(0)}K_${s.P.toFixed(0)}bar.txt`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            showToast('Downloaded thermodynamic calculation report.');
+        }
+
+        // 2D Chart.js Plots with Phase Region Labels & Moving Operating Dot
+        const phaseAnnotationPlugin = {
+            id: 'phaseAnnotations',
+            afterDraw(chart) {
+                const { ctx, chartArea, scales } = chart;
+                if (!chartArea || !scales.x || !scales.y || !lastSolverState) return;
+                ctx.save();
+                ctx.font = '600 10px Inter, sans-serif';
+                ctx.textAlign = 'center';
+
+                if (chart.canvas.id === 'chartZPr') {
+                    const { Tr, Pc, Psat } = lastSolverState;
+                    if (Tr < 1.0) {
+                        const prSat = Psat / Pc;
+                        const xSat = scales.x.getPixelForValue(prSat);
+                        if (xSat > chartArea.left + 20 && xSat < chartArea.right - 20) {
+                            ctx.strokeStyle = 'rgba(251, 191, 36, 0.45)';
+                            ctx.setLineDash([4, 4]);
+                            ctx.beginPath();
+                            ctx.moveTo(xSat, chartArea.top);
+                            ctx.lineTo(xSat, chartArea.bottom);
+                            ctx.stroke();
+                            ctx.setLineDash([]);
+
+                            ctx.fillStyle = 'rgba(56, 189, 248, 0.75)';
+                            ctx.fillText('VAPOR', Math.max(chartArea.left + 32, (chartArea.left + xSat) / 2), chartArea.bottom - 10);
+                            ctx.fillStyle = 'rgba(52, 211, 153, 0.75)';
+                            ctx.fillText('COMPRESSED LIQUID', Math.min(chartArea.right - 58, (xSat + chartArea.right) / 2), chartArea.bottom - 10);
+                        }
+                    } else {
+                        const xCrit = scales.x.getPixelForValue(1.0);
+                        if (xCrit > chartArea.left + 20 && xCrit < chartArea.right - 20) {
+                            ctx.fillStyle = 'rgba(148, 163, 184, 0.75)';
+                            ctx.fillText('LOW-DENSITY GAS', (chartArea.left + xCrit) / 2, chartArea.bottom - 10);
+                            ctx.fillStyle = 'rgba(192, 132, 252, 0.8)';
+                            ctx.fillText('SUPERCRITICAL FLUID', (xCrit + chartArea.right) / 2, chartArea.bottom - 10);
+                        }
+                    }
+                } else if (chart.canvas.id === 'chartPV') {
+                    const { Pc, Tc, omega } = lastSolverState;
+                    const VcEst = (0.3074 * R_bar_cm3 * Tc) / Pc;
+                    const xLiq = scales.x.getPixelForValue(Math.max(25, VcEst * 0.45));
+                    const xDome = scales.x.getPixelForValue(VcEst * 1.15);
+                    const xVap = scales.x.getPixelForValue(Math.min(3500, VcEst * 8.0));
+                    const yCrit = scales.y.getPixelForValue(Pc);
+
+                    if (xLiq > chartArea.left && xLiq < chartArea.right) {
+                        ctx.fillStyle = 'rgba(52, 211, 153, 0.75)';
+                        ctx.fillText('COMPRESSED LIQUID', xLiq, Math.min(chartArea.bottom - 14, yCrit + 45));
+                    }
+                    if (xDome > chartArea.left && xDome < chartArea.right) {
+                        ctx.fillStyle = 'rgba(251, 191, 36, 0.8)';
+                        ctx.fillText('TWO-PHASE (L + V)', xDome, chartArea.bottom - 12);
+                    }
+                    if (xVap > chartArea.left && xVap < chartArea.right) {
+                        ctx.fillStyle = 'rgba(56, 189, 248, 0.75)';
+                        ctx.fillText('SUPERHEATED VAPOR', xVap, Math.min(chartArea.bottom - 14, yCrit + 55));
+                    }
+                    if (yCrit > chartArea.top + 18) {
+                        ctx.fillStyle = 'rgba(192, 132, 252, 0.85)';
+                        ctx.fillText('SUPERCRITICAL FLUID (P > Pc, T > Tc)', (chartArea.left + chartArea.right) / 2, chartArea.top + 14);
+                    }
+                }
+                ctx.restore();
+            }
+        };
+
+        function initCharts() {
+            const ctxZ = document.getElementById('chartZPr');
+            const ctxPV = document.getElementById('chartPV');
+            if (!ctxZ || !ctxPV) return;
+
+            chartZPrInstance = new Chart(ctxZ.getContext('2d'), {
+                type: 'line',
+                data: { datasets: [] },
+                plugins: [phaseAnnotationPlugin],
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    animation: { duration: 180 },
+                    scales: {
+                        x: {
+                            type: 'linear',
+                            min: 0,
+                            max: 3.0,
+                            title: { display: true, text: 'Reduced Pressure, Pr = P / Pc', color: '#94a3b8' },
+                            grid: { color: 'rgba(148, 163, 184, 0.12)' },
+                            ticks: { color: '#94a3b8' }
+                        },
+                        y: {
+                            min: 0,
+                            max: 1.15,
+                            title: { display: true, text: 'Compressibility Factor, Z', color: '#94a3b8' },
+                            grid: { color: 'rgba(148, 163, 184, 0.12)' },
+                            ticks: { color: '#94a3b8' }
+                        }
+                    },
+                    plugins: {
+                        legend: { labels: { color: '#cbd5e1', font: { size: 11 } } }
+                    }
+                }
+            });
+
+            chartPVInstance = new Chart(ctxPV.getContext('2d'), {
+                type: 'line',
+                data: { datasets: [] },
+                plugins: [phaseAnnotationPlugin],
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    animation: { duration: 180 },
+                    scales: {
+                        x: {
+                            type: 'logarithmic',
+                            min: 20,
+                            max: 5000,
+                            title: { display: true, text: 'Molar Volume, V (cm³/mol, log scale)', color: '#94a3b8' },
+                            grid: { color: 'rgba(148, 163, 184, 0.12)' },
+                            ticks: { color: '#94a3b8' }
+                        },
+                        y: {
+                            type: 'linear',
+                            title: { display: true, text: 'Pressure, P (bar)', color: '#94a3b8' },
+                            grid: { color: 'rgba(148, 163, 184, 0.12)' },
+                            ticks: { color: '#94a3b8' }
+                        }
+                    },
+                    plugins: {
+                        legend: { labels: { color: '#cbd5e1', font: { size: 11 } } }
+                    }
+                }
+            });
+        }
+
+        function updatePlots() {
+            if (!lastSolverState) return;
+            if (!chartZPrInstance || !chartPVInstance) initCharts();
+            const { Tc, Pc, omega, T, P, Tr, Pr, Z_rec, V_pr } = lastSolverState;
+
+            // 1. Update Z vs Pr Plot at current Tr
+            const prMax = Math.max(2.5, Math.ceil(Pr * 1.35 * 2) / 2);
+            chartZPrInstance.options.scales.x.max = prMax;
+
+            const idealPts = [{ x: 0, y: 1 }, { x: prMax, y: 1 }];
+            const lkPts = [];
+            const prPts = [];
+            const virialValidPts = [];
+            const virialInvalidPts = [];
+
+            const PsatCurr = estimatePsatLK(Tr, omega, Pc);
+            const prSatCurr = PsatCurr / Pc;
+            const steps = 60;
+
+            for (let i = 1; i <= steps; i++) {
+                const prVal = (i / steps) * prMax;
+                const pVal = prVal * Pc;
+                const isLiqPt = Tr < 1.0 && prVal > prSatCurr;
+
+                const lkStep = solveLeeKesler(Tr, prVal, omega, isLiqPt);
+                lkPts.push({ x: prVal, y: Math.min(1.15, Math.max(0.01, lkStep.Z)) });
+
+                const prStep = solvePengRobinson(T, pVal, Tc, Pc, omega);
+                const zPrStep = isLiqPt ? prStep.Zl : prStep.Zv;
+                prPts.push({ x: prVal, y: Math.min(1.15, Math.max(0.01, zPrStep)) });
+
+                const virStep = solveVirial(Tr, prVal, omega);
+                const vrStep = (Math.max(0.05, virStep.Z) * Tr) / prVal;
+                const yVir = Math.min(1.15, Math.max(0.0, virStep.Z));
+                if (!isLiqPt && vrStep >= 2.0) {
+                    virialValidPts.push({ x: prVal, y: yVir });
+                } else {
+                    if (virialInvalidPts.length === 0 && virialValidPts.length > 0) {
+                        virialInvalidPts.push(virialValidPts[virialValidPts.length - 1]);
+                    }
+                    virialInvalidPts.push({ x: prVal, y: yVir });
+                }
+            }
+
+            chartZPrInstance.data.datasets = [
+                {
+                    label: 'Operating State',
+                    data: [{ x: Pr, y: Math.min(1.15, Math.max(0.01, Z_rec)) }],
+                    borderColor: '#fbbf24',
+                    backgroundColor: '#fbbf24',
+                    pointRadius: 7,
+                    pointHoverRadius: 9,
+                    showLine: false
+                },
+                {
+                    label: 'Ideal Gas (Z = 1)',
+                    data: idealPts,
+                    borderColor: 'rgba(148, 163, 184, 0.5)',
+                    borderDash: [5, 5],
+                    borderWidth: 1.5,
+                    pointRadius: 0
+                },
+                {
+                    label: 'Lee–Kesler BWR',
+                    data: lkPts,
+                    borderColor: '#38bdf8',
+                    borderWidth: 2.2,
+                    pointRadius: 0
+                },
+                {
+                    label: 'Peng–Robinson EOS',
+                    data: prPts,
+                    borderColor: '#4ade80',
+                    borderWidth: 2.2,
+                    pointRadius: 0
+                },
+                {
+                    label: 'Two-Term Virial (Valid Vr ≥ 2)',
+                    data: virialValidPts,
+                    borderColor: '#c084fc',
+                    borderWidth: 2,
+                    pointRadius: 0
+                },
+                {
+                    label: 'Virial Invalid (Vr < 2)',
+                    data: virialInvalidPts,
+                    borderColor: 'rgba(192, 132, 252, 0.35)',
+                    borderDash: [4, 4],
+                    borderWidth: 1.5,
+                    pointRadius: 0
+                }
+            ];
+            chartZPrInstance.update();
+
+            // 2. Update P-V Diagram with PR Isotherms & Binodal Dome
+            const kappa = 0.37464 + 1.54226 * omega - 0.26992 * omega * omega;
+            const b = 0.07780 * (R_bar_cm3 * Tc / Pc);
+            const vMin = Math.max(15, b * 1.15);
+            const vMax = 5000;
+            chartPVInstance.options.scales.x.min = Math.floor(vMin);
+            chartPVInstance.options.scales.x.max = vMax;
+            chartPVInstance.options.scales.y.min = -0.3 * Pc;
+            chartPVInstance.options.scales.y.max = Math.max(2.5 * Pc, P * 1.25);
+
+            function buildIsotherm(tIso) {
+                const trIso = tIso / Tc;
+                const alpha = Math.pow(1.0 + kappa * (1.0 - Math.sqrt(trIso)), 2);
+                const a = 0.45724 * (R_bar_cm3 * R_bar_cm3 * Tc * Tc / Pc) * alpha;
+                const pts = [];
+                const nPts = 90;
+                for (let i = 0; i <= nPts; i++) {
+                    const v = vMin * Math.pow(vMax / vMin, i / nPts);
+                    const pCalc = (R_bar_cm3 * tIso) / (v - b) - a / (v * (v + b) + b * (v - b));
+                    if (pCalc >= -0.45 * Pc && pCalc <= Math.max(2.8 * Pc, P * 1.4)) {
+                        pts.push({ x: v, y: pCalc });
+                    }
+                }
+                return pts;
+            }
+
+            // Build Binodal Saturation Dome from Tr = 0.65 to 0.995
+            const domeLeft = [];
+            const domeRight = [];
+            for (let trD = 0.65; trD <= 0.995; trD += 0.025) {
+                const tD = trD * Tc;
+                const psatD = estimatePsatLK(trD, omega, Pc);
+                const prD = solvePengRobinson(tD, psatD, Tc, Pc, omega);
+                if (prD.roots.length === 3) {
+                    const vL = (prD.Zl * R_bar_cm3 * tD) / psatD;
+                    const vV = (prD.Zv * R_bar_cm3 * tD) / psatD;
+                    if (vL >= vMin && vL <= vMax) domeLeft.push({ x: vL, y: psatD });
+                    if (vV >= vMin && vV <= vMax) domeRight.unshift({ x: vV, y: psatD });
+                }
+            }
+            const VcPR = (0.3074 * R_bar_cm3 * Tc) / Pc;
+            const domePts = [...domeLeft, { x: VcPR, y: Pc }, ...domeRight];
+
+            chartPVInstance.data.datasets = [
+                {
+                    label: 'Operating Point (P, V)',
+                    data: [{ x: Math.min(vMax, Math.max(vMin, V_pr)), y: P }],
+                    borderColor: '#fbbf24',
+                    backgroundColor: '#fbbf24',
+                    pointRadius: 7,
+                    pointHoverRadius: 9,
+                    showLine: false
+                },
+                {
+                    label: `Current Isotherm (T = ${T.toFixed(0)} K, Tr = ${Tr.toFixed(2)})`,
+                    data: buildIsotherm(T),
+                    borderColor: '#4ade80',
+                    borderWidth: 2.5,
+                    pointRadius: 0
+                },
+                {
+                    label: 'Critical Isotherm (Tr = 1.0)',
+                    data: buildIsotherm(Tc),
+                    borderColor: '#f43f5e',
+                    borderWidth: 1.8,
+                    pointRadius: 0
+                },
+                {
+                    label: 'Subcritical Isotherm (Tr = 0.85)',
+                    data: buildIsotherm(0.85 * Tc),
+                    borderColor: 'rgba(56, 189, 248, 0.55)',
+                    borderWidth: 1.5,
+                    pointRadius: 0
+                },
+                {
+                    label: 'Supercritical Isotherm (Tr = 1.2)',
+                    data: buildIsotherm(1.2 * Tc),
+                    borderColor: 'rgba(192, 132, 252, 0.55)',
+                    borderWidth: 1.5,
+                    pointRadius: 0
+                },
+                {
+                    label: 'Binodal Saturation Dome',
+                    data: domePts,
+                    borderColor: '#fbbf24',
+                    borderDash: [5, 4],
+                    borderWidth: 1.8,
+                    pointRadius: 0
+                }
+            ];
+            chartPVInstance.update();
+            update3DPVT();
+        }
+
+        // Interactive 3D P-V-T Solid Manifold (Three.js)
+        let pvt3D = {
+            scene: null,
+            camera: null,
+            renderer: null,
+            group: null,
+            opSphere: null,
+            critSphere: null,
+            theta: 0.72,
+            phi: 0.98,
+            radius: 17,
+            isDragging: false,
+            prevX: 0,
+            prevY: 0,
+            builtForFluidKey: ''
+        };
+
+        function makeTextSprite(text, colorStr) {
+            const canvas = document.createElement('canvas');
+            canvas.width = 256;
+            canvas.height = 64;
+            const ctx = canvas.getContext('2d');
+            ctx.font = 'bold 24px Inter, sans-serif';
+            ctx.fillStyle = colorStr;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(text, 128, 32);
+            const tex = new THREE.CanvasTexture(canvas);
+            const mat = new THREE.SpriteMaterial({ map: tex, transparent: true });
+            const sprite = new THREE.Sprite(mat);
+            sprite.scale.set(3.4, 0.85, 1);
+            return sprite;
+        }
+
+        function init3DPVT() {
+            const container = document.getElementById('pvt-3d-container');
+            if (!container || typeof THREE === 'undefined') return;
+            if (pvt3D.renderer) return;
+
+            pvt3D.scene = new THREE.Scene();
+            pvt3D.scene.background = new THREE.Color(0x020617);
+
+            const w = container.clientWidth || 800;
+            const h = container.clientHeight || 440;
+            pvt3D.camera = new THREE.PerspectiveCamera(42, w / h, 0.1, 100);
+
+            pvt3D.renderer = new THREE.WebGLRenderer({ antialias: true });
+            pvt3D.renderer.setSize(w, h);
+            pvt3D.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+            container.appendChild(pvt3D.renderer.domElement);
+
+            const amb = new THREE.AmbientLight(0xffffff, 0.65);
+            pvt3D.scene.add(amb);
+            const dir = new THREE.DirectionalLight(0xffffff, 0.85);
+            dir.position.set(10, 18, 12);
+            pvt3D.scene.add(dir);
+
+            pvt3D.group = new THREE.Group();
+            pvt3D.scene.add(pvt3D.group);
+
+            function updateCam() {
+                const r = pvt3D.radius;
+                pvt3D.camera.position.x = r * Math.sin(pvt3D.phi) * Math.sin(pvt3D.theta);
+                pvt3D.camera.position.y = r * Math.cos(pvt3D.phi);
+                pvt3D.camera.position.z = r * Math.sin(pvt3D.phi) * Math.cos(pvt3D.theta);
+                pvt3D.camera.lookAt(0, 1.2, 0);
+            }
+            updateCam();
+            pvt3D.updateCam = updateCam;
+
+            const dom = pvt3D.renderer.domElement;
+            dom.addEventListener('mousedown', (e) => {
+                pvt3D.isDragging = true;
+                pvt3D.prevX = e.clientX;
+                pvt3D.prevY = e.clientY;
+            });
+            window.addEventListener('mouseup', () => { pvt3D.isDragging = false; });
+            window.addEventListener('mousemove', (e) => {
+                if (!pvt3D.isDragging) return;
+                const dx = e.clientX - pvt3D.prevX;
+                const dy = e.clientY - pvt3D.prevY;
+                pvt3D.prevX = e.clientX;
+                pvt3D.prevY = e.clientY;
+                pvt3D.theta -= dx * 0.008;
+                pvt3D.phi = Math.max(0.25, Math.min(1.48, pvt3D.phi - dy * 0.008));
+                updateCam();
+            });
+            dom.addEventListener('wheel', (e) => {
+                e.preventDefault();
+                pvt3D.radius = Math.max(9, Math.min(28, pvt3D.radius + e.deltaY * 0.01));
+                updateCam();
+            }, { passive: false });
+
+            window.addEventListener('resize', () => {
+                if (!container || !pvt3D.renderer) return;
+                const nw = container.clientWidth;
+                const nh = container.clientHeight;
+                if (nw > 0 && nh > 0) {
+                    pvt3D.camera.aspect = nw / nh;
+                    pvt3D.camera.updateProjectionMatrix();
+                    pvt3D.renderer.setSize(nw, nh);
+                }
+            });
+
+            function animate3D() {
+                requestAnimationFrame(animate3D);
+                const plotsTab = document.getElementById('tab-plots');
+                if (plotsTab && plotsTab.classList.contains('active') && pvt3D.renderer && pvt3D.scene && pvt3D.camera) {
+                    pvt3D.renderer.render(pvt3D.scene, pvt3D.camera);
+                }
+            }
+            requestAnimationFrame(animate3D);
+        }
+
+        function reset3DCamera() {
+            pvt3D.theta = 0.72;
+            pvt3D.phi = 0.98;
+            pvt3D.radius = 17;
+            if (pvt3D.updateCam) pvt3D.updateCam();
+        }
+
+        function update3DPVT() {
+            if (!lastSolverState) return;
+            if (!pvt3D.renderer) init3DPVT();
+            if (!pvt3D.group) return;
+
+            const { Tc, Pc, omega, T, P, V_pr, phase } = lastSolverState;
+            const fluidKey = `${Tc}_${Pc}_${omega}`;
+
+            const b = 0.07780 * (R_bar_cm3 * Tc / Pc);
+            const vMin = Math.max(15, b * 1.18);
+            const vMax = 3500;
+            const tMin = 0.65 * Tc;
+            const tMax = 1.45 * Tc;
+            const pMax = 2.4 * Pc;
+
+            const mapX = (v) => {
+                const lv = Math.log10(Math.min(vMax, Math.max(vMin, v)));
+                const l0 = Math.log10(vMin);
+                const l1 = Math.log10(vMax);
+                return -4.5 + 9.0 * ((lv - l0) / (l1 - l0));
+            };
+            const mapZ = (t) => -4.5 + 9.0 * Math.min(1, Math.max(0, (t - tMin) / (tMax - tMin)));
+            const mapY = (p) => Math.min(4.8, Math.max(0.0, 4.5 * (p / pMax)));
+
+            if (pvt3D.builtForFluidKey !== fluidKey) {
+                pvt3D.builtForFluidKey = fluidKey;
+                while (pvt3D.group.children.length > 0) {
+                    pvt3D.group.remove(pvt3D.group.children[0]);
+                }
+
+                const kappa = 0.37464 + 1.54226 * omega - 0.26992 * omega * omega;
+                const nx = 36;
+                const nz = 32;
+                const baseY = -0.65;
+
+                // Build top surface grid
+                const grid = [];
+                for (let iz = 0; iz <= nz; iz++) {
+                    const row = [];
+                    const tVal = tMin + (iz / nz) * (tMax - tMin);
+                    const trVal = tVal / Tc;
+                    const alpha = Math.pow(1.0 + kappa * (1.0 - Math.sqrt(trVal)), 2);
+                    const a = 0.45724 * (R_bar_cm3 * R_bar_cm3 * Tc * Tc / Pc) * alpha;
+                    for (let ix = 0; ix <= nx; ix++) {
+                        const vVal = vMin * Math.pow(vMax / vMin, ix / nx);
+                        const pRaw = (R_bar_cm3 * tVal) / (vVal - b) - a / (vVal * (vVal + b) + b * (vVal - b));
+                        const pClip = Math.max(0, Math.min(pMax, pRaw));
+                        row.push(new THREE.Vector3(mapX(vVal), mapY(pClip), mapZ(tVal)));
+                    }
+                    grid.push(row);
+                }
+
+                const positions = [];
+                const colors = [];
+                function pushTri(p1, p2, p3, c1, c2, c3) {
+                    positions.push(p1.x, p1.y, p1.z, p2.x, p2.y, p2.z, p3.x, p3.y, p3.z);
+                    colors.push(c1.r, c1.g, c1.b, c2.r, c2.g, c2.b, c3.r, c3.g, c3.b);
+                }
+                function colorForHeight(y) {
+                    const t = Math.min(1, Math.max(0, y / 4.5));
+                    const c = new THREE.Color();
+                    c.setHSL(0.56 - t * 0.46, 0.78, 0.48);
+                    return c;
+                }
+
+                // Top surface triangles
+                for (let iz = 0; iz < nz; iz++) {
+                    for (let ix = 0; ix < nx; ix++) {
+                        const p00 = grid[iz][ix];
+                        const p10 = grid[iz][ix + 1];
+                        const p01 = grid[iz + 1][ix];
+                        const p11 = grid[iz + 1][ix + 1];
+                        pushTri(p00, p01, p10, colorForHeight(p00.y), colorForHeight(p01.y), colorForHeight(p10.y));
+                        pushTri(p10, p01, p11, colorForHeight(p10.y), colorForHeight(p01.y), colorForHeight(p11.y));
+                    }
+                }
+
+                // Watertight 3D-printed solid skirt walls & bottom base plate
+                const wallCol = new THREE.Color(0x1e293b);
+                for (let ix = 0; ix < nx; ix++) {
+                    const t0 = grid[0][ix], t1 = grid[0][ix + 1];
+                    const b0 = new THREE.Vector3(t0.x, baseY, t0.z), b1 = new THREE.Vector3(t1.x, baseY, t1.z);
+                    pushTri(t0, t1, b0, wallCol, wallCol, wallCol);
+                    pushTri(t1, b1, b0, wallCol, wallCol, wallCol);
+
+                    const f0 = grid[nz][ix], f1 = grid[nz][ix + 1];
+                    const fb0 = new THREE.Vector3(f0.x, baseY, f0.z), fb1 = new THREE.Vector3(f1.x, baseY, f1.z);
+                    pushTri(f0, fb0, f1, wallCol, wallCol, wallCol);
+                    pushTri(f1, fb0, fb1, wallCol, wallCol, wallCol);
+                }
+                for (let iz = 0; iz < nz; iz++) {
+                    const l0 = grid[iz][0], l1 = grid[iz + 1][0];
+                    const lb0 = new THREE.Vector3(l0.x, baseY, l0.z), lb1 = new THREE.Vector3(l1.x, baseY, l1.z);
+                    pushTri(l0, lb0, l1, wallCol, wallCol, wallCol);
+                    pushTri(l1, lb0, lb1, wallCol, wallCol, wallCol);
+
+                    const r0 = grid[iz][nx], r1 = grid[iz + 1][nx];
+                    const rb0 = new THREE.Vector3(r0.x, baseY, r0.z), rb1 = new THREE.Vector3(r1.x, baseY, r1.z);
+                    pushTri(r0, r1, rb0, wallCol, wallCol, wallCol);
+                    pushTri(r1, rb1, rb0, wallCol, wallCol, wallCol);
+                }
+
+                // Bottom slab
+                const c00 = new THREE.Vector3(-4.5, baseY, -4.5);
+                const c10 = new THREE.Vector3(4.5, baseY, -4.5);
+                const c01 = new THREE.Vector3(-4.5, baseY, 4.5);
+                const c11 = new THREE.Vector3(4.5, baseY, 4.5);
+                const baseCol = new THREE.Color(0x0f172a);
+                pushTri(c00, c10, c01, baseCol, baseCol, baseCol);
+                pushTri(c10, c11, c01, baseCol, baseCol, baseCol);
+
+                const geom = new THREE.BufferGeometry();
+                geom.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+                geom.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+                geom.computeVertexNormals();
+
+                const mat = new THREE.MeshStandardMaterial({
+                    vertexColors: true,
+                    roughness: 0.42,
+                    metalness: 0.12,
+                    side: THREE.DoubleSide
+                });
+                pvt3D.group.add(new THREE.Mesh(geom, mat));
+
+                // Labeled 3D Axes
+                const axesHelper = new THREE.AxesHelper(5.3);
+                axesHelper.position.set(-4.6, baseY, -4.6);
+                pvt3D.group.add(axesHelper);
+
+                const lblV = makeTextSprite('Volume (log V)', '#f87171');
+                lblV.position.set(1.2, baseY - 0.1, -5.1);
+                pvt3D.group.add(lblV);
+
+                const lblP = makeTextSprite('Pressure (P)', '#4ade80');
+                lblP.position.set(-5.1, 4.9, -4.6);
+                pvt3D.group.add(lblP);
+
+                const lblT = makeTextSprite('Temperature (T)', '#38bdf8');
+                lblT.position.set(-5.1, baseY - 0.1, 1.2);
+                pvt3D.group.add(lblT);
+
+                // Critical Point Sphere
+                const VcPR = (0.3074 * R_bar_cm3 * Tc) / Pc;
+                const critGeom = new THREE.SphereGeometry(0.22, 20, 20);
+                const critMat = new THREE.MeshBasicMaterial({ color: 0xf43f5e });
+                pvt3D.critSphere = new THREE.Mesh(critGeom, critMat);
+                pvt3D.critSphere.position.set(mapX(VcPR), mapY(Pc) + 0.12, mapZ(Tc));
+                pvt3D.group.add(pvt3D.critSphere);
+
+                // Operating State Sphere
+                const opGeom = new THREE.SphereGeometry(0.26, 24, 24);
+                const opMat = new THREE.MeshBasicMaterial({ color: 0xfbbf24 });
+                pvt3D.opSphere = new THREE.Mesh(opGeom, opMat);
+                pvt3D.group.add(pvt3D.opSphere);
+            }
+
+            if (pvt3D.opSphere) {
+                pvt3D.opSphere.position.set(mapX(V_pr), mapY(P) + 0.15, mapZ(T));
+            }
+
+            const hudState = document.getElementById('hud-3d-state');
+            if (hudState) {
+                hudState.textContent = `Current State: P = ${P.toFixed(1)} bar, V = ${V_pr.toFixed(0)} cm³/mol, T = ${T.toFixed(0)} K`;
+            }
+            const hudPhase = document.getElementById('hud-3d-phase');
+            if (hudPhase) {
+                hudPhase.textContent = `Phase: ${phase}`;
+            }
+        }
+
+        // Live Molecular Micro-Chamber Particle Simulation
+        const chamberSim = {
+            canvas: null,
+            ctx: null,
+            particles: [],
+            targetSpeed: 1.6,
+            boxRatio: 0.85,
+            currentBoxRatio: 0.85,
+            zFactor: 0.84,
+            isPolar: false,
+            isLiquid: false,
+            T: 350,
+            V: 486
+        };
+
+        function initMolecularChamber() {
+            const canvas = document.getElementById('molecular-chamber-canvas');
+            if (!canvas) return;
+            chamberSim.canvas = canvas;
+            chamberSim.ctx = canvas.getContext('2d');
+
+            const N = 34;
+            chamberSim.particles = [];
+            for (let i = 0; i < N; i++) {
+                const angle = Math.random() * Math.PI * 2;
+                chamberSim.particles.push({
+                    x: 0.15 + Math.random() * 0.7,
+                    y: 0.15 + Math.random() * 0.7,
+                    vx: Math.cos(angle),
+                    vy: Math.sin(angle),
+                    r: 4.2
+                });
+            }
+
+            function stepChamber() {
+                requestAnimationFrame(stepChamber);
+                if (!chamberSim.canvas || !chamberSim.ctx) return;
+                const calcTab = document.getElementById('tab-calculator');
+                if (calcTab && !calcTab.classList.contains('active')) return;
+
+                const rect = chamberSim.canvas.getBoundingClientRect();
+                if (rect.width === 0 || rect.height === 0) return;
+                const dpr = Math.min(window.devicePixelRatio || 1, 2);
+                if (chamberSim.canvas.width !== Math.round(rect.width * dpr) || chamberSim.canvas.height !== Math.round(rect.height * dpr)) {
+                    chamberSim.canvas.width = Math.round(rect.width * dpr);
+                    chamberSim.canvas.height = Math.round(rect.height * dpr);
+                }
+
+                const ctx = chamberSim.ctx;
+                const W = chamberSim.canvas.width;
+                const H = chamberSim.canvas.height;
+                ctx.clearRect(0, 0, W, H);
+
+                // Smoothly animate piston chamber size based on molar volume V
+                chamberSim.currentBoxRatio += (chamberSim.boxRatio - chamberSim.currentBoxRatio) * 0.08;
+                const padY = 12 * dpr;
+                const usableH = H - 38 * dpr;
+                const boxH = Math.max(54 * dpr, usableH * (0.45 + 0.55 * chamberSim.currentBoxRatio));
+                const boxW = Math.max(85 * dpr, (W - 24 * dpr) * (0.36 + 0.64 * chamberSim.currentBoxRatio));
+                const left = (W - boxW) * 0.5;
+                const top = padY + (usableH - boxH) * 0.5;
+                const right = left + boxW;
+                const bottom = top + boxH;
+
+                // Draw compressed chamber walls & piston fill
+                ctx.fillStyle = chamberSim.isLiquid ? 'rgba(16, 185, 129, 0.07)' : 'rgba(56, 189, 248, 0.04)';
+                ctx.fillRect(left, top, boxW, boxH);
+                ctx.strokeStyle = chamberSim.isPolar ? 'rgba(251, 191, 36, 0.55)' : 'rgba(56, 189, 248, 0.45)';
+                ctx.lineWidth = 1.6 * dpr;
+                ctx.strokeRect(left, top, boxW, boxH);
+
+                // Piston indicator bar on right wall
+                const pts = chamberSim.particles || [];
+                if (!pts.length) return;
+                const activeCount = Math.max(0, Math.min(pts.length, chamberSim.isLiquid ? pts.length : Math.max(16, Math.round(pts.length * (1.0 - 0.35 * chamberSim.currentBoxRatio)))));
+                const speed = chamberSim.targetSpeed * dpr;
+                const radius = (chamberSim.isLiquid ? 4.6 : 3.9) * dpr;
+                const attractive = chamberSim.zFactor < 0.96 || chamberSim.isPolar;
+                const repulsive = chamberSim.zFactor > 1.03 && !chamberSim.isPolar;
+                const interactDist = (chamberSim.isPolar ? 56 : 44) * dpr;
+
+                // Pairwise intermolecular attraction / repulsion & collisions
+                for (let i = 0; i < activeCount; i++) {
+                    const p1 = pts[i];
+                    if (!p1) continue;
+                    for (let j = i + 1; j < activeCount; j++) {
+                        const p2 = pts[j];
+                        if (!p2) continue;
+                        const dx = p2.x - p1.x;
+                        const dy = p2.y - p1.y;
+                        const dist = Math.hypot(dx, dy) || 0.001;
+
+                        // Hard-core elastic collision
+                        const minDist = radius * 2.1;
+                        if (dist < minDist) {
+                            const nx = dx / dist;
+                            const ny = dy / dist;
+                            const overlap = (minDist - dist) * 0.5;
+                            p1.x -= nx * overlap;
+                            p1.y -= ny * overlap;
+                            p2.x += nx * overlap;
+                            p2.y += ny * overlap;
+
+                            const dvx = p1.vx - p2.vx;
+                            const dvy = p1.vy - p2.vy;
+                            const dot = dvx * nx + dvy * ny;
+                            if (dot > 0) {
+                                p1.vx -= dot * nx;
+                                p1.vy -= dot * ny;
+                                p2.vx += dot * nx;
+                                p2.vy += dot * ny;
+                            }
+                        } else if (dist < interactDist) {
+                            const nx = dx / dist;
+                            const ny = dy / dist;
+                            if (attractive) {
+                                const pull = (chamberSim.isPolar ? 0.032 : 0.016) * (1 - dist / interactDist);
+                                p1.vx += nx * pull;
+                                p1.vy += ny * pull;
+                                p2.vx -= nx * pull;
+                                p2.vy -= ny * pull;
+
+                                // Draw glowing intermolecular attraction / H-bond line
+                                const alpha = (1 - dist / interactDist) * (chamberSim.isPolar ? 0.65 : 0.42);
+                                ctx.strokeStyle = chamberSim.isPolar
+                                    ? `rgba(251, 191, 36, ${alpha.toFixed(2)})`
+                                    : `rgba(52, 211, 153, ${alpha.toFixed(2)})`;
+                                ctx.lineWidth = (chamberSim.isPolar ? 1.4 : 1.0) * dpr;
+                                ctx.beginPath();
+                                ctx.moveTo(p1.x, p1.y);
+                                ctx.lineTo(p2.x, p2.y);
+                                ctx.stroke();
+                            } else if (repulsive) {
+                                const push = 0.025 * (1 - dist / interactDist);
+                                p1.vx -= nx * push;
+                                p1.vy -= ny * push;
+                                p2.vx += nx * push;
+                                p2.vy += ny * push;
+                            }
+                        }
+                    }
+                }
+
+                // Integrate positions, normalize thermal speed, and bounce off chamber walls
+                for (let i = 0; i < activeCount; i++) {
+                    const p = pts[i];
+                    if (!p) continue;
+                    const vMag = Math.hypot(p.vx, p.vy) || 1;
+                    p.vx = (p.vx / vMag) * speed;
+                    p.vy = (p.vy / vMag) * speed;
+
+                    p.x += p.vx;
+                    p.y += p.vy;
+
+                    if (p.x < left + radius) { p.x = left + radius; p.vx = Math.abs(p.vx); }
+                    if (p.x > right - radius) { p.x = right - radius; p.vx = -Math.abs(p.vx); }
+                    if (p.y < top + radius) { p.y = top + radius; p.vy = Math.abs(p.vy); }
+                    if (p.y > bottom - radius) { p.y = bottom - radius; p.vy = -Math.abs(p.vy); }
+
+                    // Draw molecule sphere + dipole indicator if polar
+                    ctx.beginPath();
+                    ctx.arc(p.x, p.y, radius, 0, Math.PI * 2);
+                    ctx.fillStyle = chamberSim.isPolar ? '#fbbf24' : (chamberSim.isLiquid ? '#34d399' : '#38bdf8');
+                    ctx.fill();
+
+                    if (chamberSim.isPolar) {
+                        ctx.beginPath();
+                        ctx.arc(p.x - radius * 0.35, p.y - radius * 0.35, radius * 0.38, 0, Math.PI * 2);
+                        ctx.fillStyle = '#f43f5e';
+                        ctx.fill();
+                    }
+                }
+            }
+            requestAnimationFrame(stepChamber);
+        }
+
+        function updateMolecularChamberState() {
+            if (!lastSolverState) return;
+            const { T, V_pr, Z_rec, isPolar, phase } = lastSolverState;
+            chamberSim.T = T;
+            chamberSim.V = V_pr;
+            chamberSim.zFactor = Z_rec;
+            chamberSim.isPolar = isPolar;
+            chamberSim.isLiquid = phase === 'Compressed Liquid';
+
+            // Kinetic speed proportional to sqrt(T)
+            chamberSim.targetSpeed = Math.max(0.55, Math.min(3.6, 1.45 * Math.sqrt(T / 300)));
+
+            // Chamber size scales logarithmically with molar volume V
+            const logV = Math.log10(Math.max(30, Math.min(4000, V_pr)));
+            chamberSim.boxRatio = Math.max(0.08, Math.min(1.0, (logV - Math.log10(35)) / (Math.log10(2500) - Math.log10(35))));
+
+            // Initialize particle pixel coordinates inside canvas if still normalized
+            if (chamberSim.canvas && chamberSim.particles.length && chamberSim.particles[0].x <= 1.0) {
+                const W = chamberSim.canvas.width || 300;
+                const H = chamberSim.canvas.height || 180;
+                chamberSim.particles.forEach(p => {
+                    p.x = W * (0.25 + Math.random() * 0.5);
+                    p.y = H * (0.25 + Math.random() * 0.5);
+                });
+            }
+
+            const badge = document.getElementById('chamber-regime-badge');
+            const speedLbl = document.getElementById('chamber-speed-label');
+            const forceLbl = document.getElementById('chamber-force-label');
+
+            if (speedLbl) speedLbl.textContent = `KE ∝ T: ${T.toFixed(0)} K | V: ${V_pr.toFixed(0)} cm³/mol`;
+
+            if (isPolar) {
+                if (badge) {
+                    badge.textContent = 'Polar H-Bonding';
+                    badge.className = 'text-[10px] font-mono px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30';
+                }
+                if (forceLbl) forceLbl.textContent = 'Forces: Dipole / H-Bonds';
+            } else if (Z_rec < 0.96) {
+                if (badge) {
+                    badge.textContent = `Attraction (Z = ${Z_rec.toFixed(2)})`;
+                    badge.className = 'text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30';
+                }
+                if (forceLbl) forceLbl.textContent = 'Forces: Attractive Clustering';
+            } else if (Z_rec > 1.03) {
+                if (badge) {
+                    badge.textContent = `Repulsion (Z = ${Z_rec.toFixed(2)})`;
+                    badge.className = 'text-[10px] font-mono px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-300 border border-rose-500/30';
+                }
+                if (forceLbl) forceLbl.textContent = 'Forces: Hard-Core Repulsion';
+            } else {
+                if (badge) {
+                    badge.textContent = `Near-Ideal (Z ≈ 1)`;
+                    badge.className = 'text-[10px] font-mono px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-300 border border-sky-500/30';
+                }
+                if (forceLbl) forceLbl.textContent = 'Forces: Elastic Collisions';
+            }
+        }
+
+        window.onload = function() {
+            renderQuiz();
+            renderChallengeMissions();
+            loadFluidData();
+            initCharts();
+            init3DPVT();
+            initMolecularChamber();
+            runSolver();
+        };
+    </script>
+</body>
+</html>
